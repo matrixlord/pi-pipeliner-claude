@@ -1,0 +1,74 @@
+import { spawn } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { assert, section, finish } from "./harness.ts";
+import { listBridgeTools, writeMcpConfig, clearBridgeToolCache } from "../bridge.ts";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-stdio-"));
+fs.mkdirSync(path.join(dir, "inner"));
+fs.writeFileSync(path.join(dir, "file.txt"), "x");
+fs.mkdirSync(path.join(dir, ".pi", "extensions", "mytool"), { recursive: true });
+fs.writeFileSync(path.join(dir, ".pi", "extensions", "mytool", "index.ts"), `
+import { defineTool } from "@earendil-works/pi-coding-agent";
+import { helper } from "./helper.js";
+const tool = defineTool({
+  name: "my_tool",
+  description: "my tool",
+  parameters: { type: "object", properties: { who: { type: "string" } }, required: ["who"] } as any,
+  async execute(_id: string, params: { who: string }, _s: unknown, _u: unknown, ctx: any) {
+    return { content: [{ type: "text" as const, text: helper(params.who) + "@" + ctx.cwd }] };
+  },
+});
+export default async function (pi: any) { pi.registerTool(tool); }
+`);
+fs.writeFileSync(path.join(dir, ".pi", "extensions", "mytool", "helper.ts"), `export const helper = (w: string): string => "hi " + w;`);
+
+section("listBridgeTools — discovers built-in ls and extension tools from the working directory");
+{
+  clearBridgeToolCache();
+  const names = listBridgeTools(dir);
+  assert(names.includes("ls") && names.includes("my_tool"), "ls and the project's own extension tool are listed (SDK import and .js->.ts resolution work)");
+}
+
+section("MCP server over stdio");
+{
+  const config = writeMcpConfig(["ls", "my_tool"], dir);
+  const parsed = JSON.parse(fs.readFileSync(config.path, "utf8"));
+  const server = parsed.mcpServers.pi;
+  assert(server.env.PIPELINER_BRIDGE_TOOLS === "ls,my_tool" && server.env.PIPELINER_BRIDGE_CWD === dir, "generated config carries the requested tools and cwd");
+
+  const proc = spawn(server.command, server.args, { cwd: dir, env: { ...process.env, ...server.env }, stdio: ["pipe", "pipe", "ignore"] });
+  const pending = new Map<number, (m: any) => void>();
+  let buf = "";
+  proc.stdout.on("data", (c: Buffer) => {
+    buf += c.toString();
+    let i: number;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const msg = JSON.parse(buf.slice(0, i));
+      buf = buf.slice(i + 1);
+      pending.get(msg.id)?.(msg);
+    }
+  });
+  const rpc = (id: number, method: string, params?: any) => new Promise<any>((resolve) => {
+    pending.set(id, resolve);
+    proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+  });
+
+  const init = await rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
+  assert(init.result.serverInfo.name === "pipeliner-pi-tools", "initialize works");
+  const list = await rpc(2, "tools/list");
+  assert(list.result.tools.map((t: any) => t.name).sort().join(",") === "ls,my_tool", "only the requested tools are exposed");
+  assert(list.result.tools.find((t: any) => t.name === "my_tool").inputSchema.required[0] === "who", "pi tool schema passed through unchanged");
+  const call = await rpc(3, "tools/call", { name: "my_tool", arguments: { who: "bob" } });
+  assert(call.result.content[0].text === `hi bob@${dir}` && call.result.isError === false, "pi tool executes with ctx.cwd");
+  const ls = await rpc(4, "tools/call", { name: "ls", arguments: {} });
+  assert(ls.result.content[0].text === ".pi/\nfile.txt\ninner/", "ls tool lists the working directory");
+
+  proc.kill();
+  config.cleanup();
+  assert(!fs.existsSync(config.path), "cleanup removes the temporary config");
+}
+
+fs.rmSync(dir, { recursive: true, force: true });
+finish();

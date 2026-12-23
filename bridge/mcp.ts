@@ -1,0 +1,75 @@
+export interface BridgeTool {
+  name: string;
+  description: string;
+  parameters: unknown;
+  run: (params: any) => Promise<{ text: string; isError: boolean }>;
+}
+
+const PROTOCOL_FALLBACK = "2025-06-18";
+export const MAX_RESULT_SIZE_CHARS = 200000;
+
+export function createMcpHandler(tools: Map<string, BridgeTool>) {
+  return async function handle(message: any): Promise<any | null> {
+    const { id, method, params } = message;
+    const isNotification = id === undefined || id === null;
+
+    const ok = (result: unknown) => ({ jsonrpc: "2.0", id, result });
+    const fail = (code: number, text: string) => ({ jsonrpc: "2.0", id, error: { code, message: text } });
+
+    switch (method) {
+      case "initialize":
+        return ok({
+          protocolVersion: params?.protocolVersion ?? PROTOCOL_FALLBACK,
+          capabilities: { tools: {} },
+          serverInfo: { name: "pipeliner-pi-tools", version: "1.0.0" },
+        });
+      case "ping":
+        return ok({});
+      case "tools/list":
+        return ok({
+          tools: [...tools.values()].map((t) => ({
+            name: t.name,
+            description: t.description,
+            inputSchema: t.parameters && typeof t.parameters === "object" ? t.parameters : { type: "object", properties: {} },
+            _meta: { "anthropic/maxResultSizeChars": MAX_RESULT_SIZE_CHARS },
+          })),
+        });
+      case "tools/call": {
+        const tool = tools.get(params?.name);
+        if (!tool) return fail(-32602, `Unknown tool: ${params?.name}`);
+        try {
+          const { text, isError } = await tool.run(params?.arguments ?? {});
+          return ok({ content: [{ type: "text", text }], isError });
+        } catch (err) {
+          return ok({ content: [{ type: "text", text: `ERROR: ${err instanceof Error ? err.message : String(err)}` }], isError: true });
+        }
+      }
+      default:
+        if (isNotification) return null;
+        return fail(-32601, `Method not found: ${method}`);
+    }
+  };
+}
+
+export function serveStdio(handler: (message: any) => Promise<any | null>): void {
+  let buffer = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk: string) => {
+    buffer += chunk;
+    let index: number;
+    while ((index = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, index).trim();
+      buffer = buffer.slice(index + 1);
+      if (!line) continue;
+      let message: any;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      handler(message).then((response) => {
+        if (response) process.stdout.write(JSON.stringify(response) + "\n");
+      });
+    }
+  });
+}
