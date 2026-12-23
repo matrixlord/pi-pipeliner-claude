@@ -24,7 +24,7 @@ export default async function (pi: any) { pi.registerTool(tool); }
 `);
 fs.writeFileSync(path.join(dir, ".pi", "extensions", "mytool", "helper.ts"), `export const helper = (w: string): string => "hi " + w;`);
 
-section("listBridgeTools — discovers built-in ls and extension tools from the working directory");
+section("listBridgeTools: discovers built-in ls and extension tools from the working directory");
 {
   clearBridgeToolCache();
   const names = listBridgeTools(dir);

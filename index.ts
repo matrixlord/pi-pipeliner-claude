@@ -224,7 +224,7 @@ export const executor = {
             }
           }
           if (!passed) {
-            log(`  [validator] exhausted after ${MAX_VALIDATOR_RETRIES} attempts — pipeline failing`);
+            log(`  [validator] exhausted after ${MAX_VALIDATOR_RETRIES} attempts, pipeline failing`);
             return fail(result.output, `Step "${step.id}" output validation failed after ${MAX_VALIDATOR_RETRIES} attempts`);
           }
           log(`  [validator] passed`);
@@ -260,7 +260,7 @@ export const executor = {
     const lines: string[] = [];
     if (result.failed) {
       lines.push(`Claude Step (FAILED): ${result.stepId}`);
-      lines.push(`  Status: FAILED — ${result.failReason || "unknown"}`);
+      lines.push(`  Status: FAILED: ${result.failReason || "unknown"}`);
       lines.push(`  Timestamp: ${new Date(result.timestamp).toISOString()}`);
     } else if (result.escaped !== undefined) {
       lines.push(`Claude Step (SKIPPED): ${result.stepId}`);

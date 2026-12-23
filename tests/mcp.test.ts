@@ -12,7 +12,7 @@ const boom: BridgeTool = { name: "boom", description: "", parameters: undefined,
 const blocked: BridgeTool = { name: "blocked", description: "", parameters: {}, async run() { return { text: "BLOCKED", isError: true }; } };
 const handle = createMcpHandler(new Map([[echo.name, echo], [boom.name, boom], [blocked.name, blocked]]));
 
-section("MCP handler — initialize / ping / list");
+section("MCP handler: initialize / ping / list");
 {
   const init = await handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } });
   assert(init.result.protocolVersion === "2025-03-26" && init.result.capabilities.tools !== undefined, "initialize echoes the client protocol version and advertises tools");
@@ -26,7 +26,7 @@ section("MCP handler — initialize / ping / list");
   assert(list.result.tools.every((t: any) => t._meta["anthropic/maxResultSizeChars"] === 200000), "every tool returns up to 200000 chars inline");
 }
 
-section("MCP handler — tools/call");
+section("MCP handler: tools/call");
 {
   const ok = await handle({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "echo", arguments: { v: "x" } } });
   assert(ok.result.content[0].text === "echo:x" && ok.result.isError === false, "call returns the tool text");
@@ -40,7 +40,7 @@ section("MCP handler — tools/call");
   assert(method.error?.code === -32601, "unknown method is a JSON-RPC error");
 }
 
-section("shim pi — registerTool is captured, other pi.* calls are ignored with a warning");
+section("shim pi: registerTool is captured, other pi.* calls are ignored with a warning");
 {
   const registered: any[] = [];
   const warnings: string[] = [];
@@ -53,7 +53,7 @@ section("shim pi — registerTool is captured, other pi.* calls are ignored with
   assert(warnings.length === 2 && warnings[0].includes("pi.on()") && warnings[1].includes("pi.registerCommand()"), "each unsupported pi.* method warns once");
 }
 
-section("tool context — only cwd is real");
+section("tool context: only cwd is real");
 {
   const ctx: any = createToolContext("/work");
   assert(ctx.cwd === "/work" && ctx.hasUI === false, "cwd and hasUI provided");

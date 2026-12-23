@@ -25,7 +25,7 @@ const reset = (mode = "ok") => {
   recorded.length = 0;
 };
 
-section("validateSummaryConfig — model and effort");
+section("validateSummaryConfig: model and effort");
 {
   const v = (config: any) => executor.validateSummaryConfig(config, { loopId: "dev", helpers: {} });
   assert(v({}) === null, "empty config valid");
@@ -36,7 +36,7 @@ section("validateSummaryConfig — model and effort");
   assert(v({ effort: "off" })!.startsWith('Loop step "dev": summary.effort must be one of low, medium, high, xhigh, max'), "unsupported effort rejected");
 }
 
-section("summarize — runs claude without tools and returns the result");
+section("summarize: runs claude without tools and returns the result");
 {
   reset();
   const session = await executor.summarize("SUMMARY PROMPT", { model: "haiku", effort: "low" }, ctx());
@@ -62,7 +62,7 @@ section("summarize — runs claude without tools and returns the result");
   session.dispose();
 }
 
-section("summarize — defaults and logging");
+section("summarize: defaults and logging");
 {
   reset();
   await executor.summarize("P", {}, ctx(false));
@@ -71,7 +71,7 @@ section("summarize — defaults and logging");
   assert(logLines.length === 0, "nothing logged when debug is off");
 }
 
-section("summarize — failures throw so the core can retry");
+section("summarize: failures throw so the core can retry");
 {
   const failing: Array<[string, string]> = [["empty", "produced no response"], ["error", "model exploded"], ["crash", "claude blew up"]];
   for (const [mode, expected] of failing) {

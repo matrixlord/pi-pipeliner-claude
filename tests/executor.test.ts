@@ -22,13 +22,13 @@ const helperValidate = {
 };
 const v = (step: any, loopId?: string) => executor.validate(step, { helpers: helperValidate, loopId, validateChildren: () => null });
 
-section("validate — accepts a minimal and a full step");
+section("validate: accepts a minimal and a full step");
 {
   assert(v({ id: "a", type: "claude", path: "p.md" }) === null, "minimal step valid");
   assert(v({ id: "a", type: "claude", path: "p.md", tools: ["read", "search_docs"], model: "opus", effort: "max", retry: 2, validator: "v.sh", timeout: 60, append: ["x"], prepend: "y" }) === null, "full step valid");
 }
 
-section("validate — rejects bad fields with the step label");
+section("validate: rejects bad fields with the step label");
 {
   const cases: Array<[any, string, string]> = [
     [{ id: "a" }, "missing or invalid path", "missing path"],
@@ -55,7 +55,7 @@ const resolve = (step: any) => {
   return errors;
 };
 
-section("resolve — files and tools are checked before the run");
+section("resolve: files and tools are checked before the run");
 {
   clearBridgeToolCache();
   assert(resolve({ id: "a", path: "p.md" }).length === 0, "existing prompt passes");
@@ -86,7 +86,7 @@ const exec = (step: any, vars: any = {}) => executor.execute(step, { helpers, us
 const lastArgs = () => JSON.parse(fs.readFileSync(argsLog, "utf8").trim().split("\n").pop()!);
 const resetState = () => { fs.rmSync(path.join(dir, "state"), { force: true }); fs.writeFileSync(argsLog, ""); recorded.length = 0; process.env.FAKE_STATE = path.join(dir, "state"); };
 
-section("execute — success path");
+section("execute: success path");
 {
   resetState();
   process.env.FAKE_MODE = "ok";
@@ -104,7 +104,7 @@ section("execute — success path");
   assert(logLines.some((l) => l.includes("[tool] → mcp__pi__ls")), "tool calls reach the debug log");
 }
 
-section("execute — no inputs sends the role file on stdin without --append-system-prompt");
+section("execute: no inputs sends the role file on stdin without --append-system-prompt");
 {
   resetState();
   process.env.FAKE_MODE = "ok";
@@ -113,7 +113,7 @@ section("execute — no inputs sends the role file on stdin without --append-sys
   assert(a.stdin === "PROMPT" && !a.argv.includes("--append-system-prompt"), "role file is the user message");
 }
 
-section("execute — skills appended only when the step can read files");
+section("execute: skills appended only when the step can read files");
 {
   resetState();
   process.env.FAKE_MODE = "ok";
@@ -126,7 +126,7 @@ section("execute — skills appended only when the step can read files");
   assert(a.argv[a.argv.indexOf("--append-system-prompt") + 1] === "ROLE", "no read or bash tool: no skills");
 }
 
-section("execute — no tools means no MCP config; default tools bridge ls");
+section("execute: no tools means no MCP config; default tools bridge ls");
 {
   resetState();
   await exec({ id: "s", path: "p.md", tools: [] });
@@ -138,14 +138,14 @@ section("execute — no tools means no MCP config; default tools bridge ls");
   assert(a.argv.includes("--mcp-config") && a.argv[a.argv.indexOf("--tools") + 1] === "Read,Write,Edit,Bash,Grep,Glob", "default tools: built-ins plus bridged ls");
 }
 
-section("execute — input escape condition skips the step");
+section("execute: input escape condition skips the step");
 {
   resetState();
   const r: any = await exec({ id: "s", path: "p.md", input: "{in}", inputEscapeCondition: "SKIP" }, { in: "please SKIP" });
   assert(r.escaped === true && r.output === "" && !fs.existsSync(path.join(dir, "state")), "escaped result and claude never started");
 }
 
-section("execute — retry on empty response, then failure");
+section("execute: retry on empty response, then failure");
 {
   resetState();
   process.env.FAKE_MODE = "flaky";
@@ -166,7 +166,7 @@ section("execute — retry on empty response, then failure");
   assert(c.failed === true && c.failReason.includes("claude blew up"), "crash fails with stderr");
 }
 
-section("execute — usage limit waits and retries without using up retries");
+section("execute: usage limit waits and retries without using up retries");
 {
   resetState();
   process.env.FAKE_MODE = "limited";
@@ -174,7 +174,7 @@ section("execute — usage limit waits and retries without using up retries");
   assert(r.output === "OK-3" && !r.failed && fs.readFileSync(path.join(dir, "state"), "utf8") === "3", "two limit responses then success (retry:1)");
 }
 
-section("execute — validator re-prompts the same session with --resume");
+section("execute: validator re-prompts the same session with --resume");
 {
   resetState();
   process.env.FAKE_MODE = "validator";
@@ -202,7 +202,7 @@ section("report");
   const ok = executor.report({ stepId: "s", timestamp: 0, output: "hello", selectedPrompt: "/p.md", model: "haiku", effort: "low", tokenInput: 5, tokenOutput: 6, costUsd: 0.1, promptUsed: "PROMPT", variableResolutions: [{ original: "{a}", resolved: "b" }] }).join("\n");
   assert(ok.startsWith("Claude Step: s") && ok.includes("Output (5 chars): hello") && ok.includes("Model: haiku, effort: low") && ok.includes("Token input: 5") && ok.includes("Token output: 6") && ok.includes("{a} -> b"), "success report");
   const bad = executor.report({ stepId: "s", timestamp: 0, failed: true, failReason: "why" }).join("\n");
-  assert(bad.startsWith("Claude Step (FAILED): s") && bad.includes("Status: FAILED — why"), "failed report");
+  assert(bad.startsWith("Claude Step (FAILED): s") && bad.includes("Status: FAILED: why"), "failed report");
   const skipped = executor.report({ stepId: "s", timestamp: 0, escaped: true, inputResolutions: [{ original: "{a}", resolved: "SKIP" }] }).join("\n");
   assert(skipped.startsWith("Claude Step (SKIPPED): s") && skipped.includes('Input: "SKIP"'), "skipped report");
 }

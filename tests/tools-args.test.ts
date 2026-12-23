@@ -2,7 +2,7 @@ import { assert, section, finish } from "./harness.ts";
 import { mapTools, DEFAULT_TOOLS } from "../tools.ts";
 import { buildClaudeArgs, EFFORT_LEVELS } from "../args.ts";
 
-section("mapTools — built-in names map to Claude tools");
+section("mapTools: built-in names map to Claude tools");
 {
   const m = mapTools(["read", "grep", "find"]);
   assert(JSON.stringify(m.builtin) === JSON.stringify(["Read", "Grep", "Glob"]), "read/grep/find -> Read/Grep/Glob");
@@ -10,7 +10,7 @@ section("mapTools — built-in names map to Claude tools");
   assert(JSON.stringify(m.allowed) === JSON.stringify(["Read", "Grep", "Glob"]), "allowed lists the built-ins");
 }
 
-section("mapTools — non built-in names go through the bridge");
+section("mapTools: non built-in names go through the bridge");
 {
   const m = mapTools(["read", "ls", "search_docs", "run_tests"]);
   assert(JSON.stringify(m.builtin) === JSON.stringify(["Read"]), "only read is a Claude built-in");
@@ -18,7 +18,7 @@ section("mapTools — non built-in names go through the bridge");
   assert(m.allowed.includes("mcp__pi__search_docs") && m.allowed.includes("mcp__pi__ls"), "bridged tools are allowed as mcp__pi__<name>");
 }
 
-section("mapTools — defaults, empty list and duplicates");
+section("mapTools: defaults, empty list and duplicates");
 {
   const d = mapTools(undefined);
   assert(DEFAULT_TOOLS.length === 7, "default tool set has the 7 pi default tools");

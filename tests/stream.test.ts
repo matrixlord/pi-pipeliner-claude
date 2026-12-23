@@ -1,7 +1,7 @@
 import { assert, section, finish } from "./harness.ts";
 import { parseStreamLine, totalInputTokens } from "../stream.ts";
 
-section("parseStreamLine — assistant tool_use and text");
+section("parseStreamLine: assistant tool_use and text");
 {
   const toolUse = parseStreamLine(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: "/a" } }] } }));
   assert(toolUse.length === 1 && toolUse[0].kind === "tool_use" && (toolUse[0] as any).name === "Read", "tool_use block parsed");
@@ -9,7 +9,7 @@ section("parseStreamLine — assistant tool_use and text");
   assert(text.length === 1 && text[0].kind === "assistant_text" && (text[0] as any).text === "hello", "text block parsed, thinking ignored");
 }
 
-section("parseStreamLine — tool_result");
+section("parseStreamLine: tool_result");
 {
   const r = parseStreamLine(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "boom", is_error: true }] } }));
   assert(r.length === 1 && r[0].kind === "tool_result" && (r[0] as any).isError === true && (r[0] as any).content === "boom", "string tool_result with error flag");
@@ -17,7 +17,7 @@ section("parseStreamLine — tool_result");
   assert((arr[0] as any).content === "a\nb" && (arr[0] as any).isError === false, "array tool_result joined, error defaults to false");
 }
 
-section("parseStreamLine — result");
+section("parseStreamLine: result");
 {
   const r = parseStreamLine(JSON.stringify({ type: "result", result: "final", is_error: false, usage: { input_tokens: 2, output_tokens: 5 }, total_cost_usd: 0.5, num_turns: 3, stop_reason: "end_turn" }));
   const e: any = r[0];
@@ -26,7 +26,7 @@ section("parseStreamLine — result");
   assert(err.isError === true && err.text === "bad", "is_error propagated");
 }
 
-section("parseStreamLine — noise");
+section("parseStreamLine: noise");
 {
   assert(parseStreamLine("").length === 0, "empty line ignored");
   assert(parseStreamLine("not json").length === 0, "non-JSON ignored");

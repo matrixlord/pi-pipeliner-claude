@@ -1,31 +1,119 @@
-# pipeliner-claude
+# Pipeliner Claude
 
-Executor plugin for the [pipeliner](https://github.com/matrixlord/pi-pipeliner) extension. Adds the `claude` step type, which runs a prompt through the Claude Code CLI (`claude -p`), and lets loops summarise through Claude (`"summary": { "type": "claude", ... }`). The step reference (fields, tool mapping, bridge, logging, report) is documented in the pipeliner README, section "Claude Step (plugin)", and the summary fields in its subsection "Loop summaries with Claude"; the plugin mechanism itself is documented in its section "Executor Plugins".
+Adds the `claude` step to [Pipeliner](https://github.com/matrixlord/pi-pipeliner), the pi extension that runs multi-step LLM workflows. It runs a prompt file through the Claude Code CLI instead of pi, with the tools you choose, including the tools of your pi extensions. Loops can also use Claude to write their summary.
 
 ## Install
 
+Install [Pipeliner](https://github.com/matrixlord/pi-pipeliner) first, then this extension:
+
 ```bash
-pi install npm:pi-pipeliner
 pi install npm:pi-pipeliner-claude
 ```
 
-Or put it in `~/.pi/extensions/pipeliner-claude/`. Pipeliner autoloads every `pi-pipeliner-*` package installed with `pi install` and every `pipeliner-*` directory from `~/.pi/extensions` and `{project-root}/.pi/extensions` on each `/pipe` run; no registration needed. To override it for one project, put a `pipeliner-claude` directory (or any directory exporting `type: "claude"`) in that project's `.pi/extensions`.
-
-Requirements: `claude` CLI on `PATH`; a Node.js with `module.registerHooks` and native `.ts` execution (tested with Node 26.10, Claude Code 2.1.300).
-
-## Token usage
-
-Counts come from the request events of `--include-partial-messages`, so a run killed by the timeout keeps its counts. Tokens that Claude's own run total (`model_usage_since_last_result`) has beyond those events are added as one more request. `LONG_PROMPTS` in `usage.ts` lists the models that cost more above a prompt length (Claude Haiku 5.5: 100000 tokens).
-
-## Tests
+Or from GitHub:
 
 ```bash
-cd ~/.pi/extensions/pipeliner-claude && bash run-tests.sh
+git clone https://github.com/matrixlord/pi-pipeliner-claude ~/.pi/extensions/pipeliner-claude
 ```
 
-## Environment variables
+To install it for one project only, run `pi install -l npm:pi-pipeliner-claude` in the project, or clone it to `.pi/extensions/pipeliner-claude` there.
 
-- `PIPELINER_CLAUDE_BIN` — path of the `claude` binary (default `claude`)
-- `PIPELINER_CLAUDE_RETRY_WAIT_MS` — wait between attempts (default `10000`)
-- `PIPELINER_CLAUDE_LIMIT_WAIT_MS` — wait before retrying a step that hit the usage limit; such attempts do not count toward `retry` (default `1800000`)
-- `PIPELINER_PI_SDK` — directory of the pi SDK package, if it cannot be found from `PATH`
+You also need:
+- the `claude` command (Claude Code CLI), installed and signed in
+- a Node.js that runs `.ts` files directly and has `module.registerHooks`. Tested with Node.js 26.10 and Claude Code 2.1.300
+
+## Quick start
+
+Write the prompt file `.pi/prompts/review.md`, save this as `.pi/pipelines/review.json`, and run `/pipe review <what to review>`:
+
+```json
+[
+    {
+        "id": "review",
+        "type": "claude",
+        "path": "review.md",
+        "model": "sonnet",
+        "effort": "high",
+        "tools": ["read", "grep", "find", "ls"],
+        "append": ["{user:prompt}"]
+    }
+]
+```
+
+## How to
+
+### Use the tools of your pi extensions
+
+Add their names to `tools`:
+
+```json
+{ "id": "docs", "type": "claude", "path": "docs.md", "tools": ["read", "search_docs"] }
+```
+
+### Summarize a loop with Claude
+
+Set the `summary` of a [loop](https://github.com/matrixlord/pi-pipeliner#loop-summary):
+
+```json
+"summary": { "type": "claude", "model": "haiku", "effort": "low" }
+```
+
+## Reference
+
+### Fields
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `path` | yes | Prompt file, as in a [prompt step](https://github.com/matrixlord/pi-pipeliner#prompt-step) |
+| `append`, `prepend` | no | Text added after or before the prompt file, as in a prompt step |
+| `model` | no | `opus`, `sonnet`, `haiku` or a full model id, without the provider in front. Default: Claude Code's default |
+| `effort` | no | `low`, `medium`, `high`, `xhigh` or `max`. Default: Claude Code's default |
+| `tools` | no | The only tools Claude may use. Default: `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls`. Empty list: no tools |
+| `retry` | no | Extra attempts when Claude returns an error or gives no answer, 10 seconds apart. At least `1`, default `3` |
+| `validator` | no | Script that checks the answer, up to 10 times, as in a prompt step |
+| `timeout` | no | Seconds before an attempt is stopped. Each correction for the validator gets the same time again. Default `7200` |
+
+Every step also accepts the [fields for every step](https://github.com/matrixlord/pi-pipeliner#fields-for-every-step): `async`, `persistOnFailure`, `input` and `inputEscapeCondition`.
+
+- The step's output is Claude's final answer
+- If Claude is stopped by the timeout or crashes, the text it wrote after its last tool call becomes the output. Without such text, the attempt counts as failed
+- The pipeline stops when all attempts fail, when the validator rejects 10 answers, or when Claude fails while correcting a rejected answer. This also applies inside a loop
+- When Claude's usage limit is reached, the step waits 30 minutes and tries again. This does not count toward `retry`. While Claude is correcting a rejected answer, it does not wait: the step fails
+- The final report shows the model, effort, tokens and cost of a step that succeeded outside a loop. Failed attempts are not in these numbers, only in the token usage per model. A step that was stopped by its timeout or crashed shows 0
+
+### Tools
+
+- `tools` takes `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls` and the names of tools that your pi extensions register
+- An unknown tool is an error before the run
+- Claude cannot use your other MCP servers or slash commands in these steps
+- With `read` or `bash`, Claude also gets the list of your pi skills
+- pi extension tools are found in `~/.pi/extensions`, `~/.pi/agent/extensions` and the project's `.pi/extensions`: single files, or folders with an `index.ts`, `index.js` or `index.mjs`. Tools of packages installed with `pi install` and of `pipeliner-*` folders are not found
+- An extension must also load in plain Node.js, or its tools are reported as unknown. Of the packages that pi provides, only `@earendil-works/pi-coding-agent` is found: install the others, for example `typebox`, in the extension's folder. Imports of its own files need the file extension (`./helper.ts`), and `enum` is not supported
+- Tools that an extension registers inside an event handler, for example `session_start`, are not found. The same goes for tools registered after a call to `pi.events`
+- After you add a tool to an extension, restart pi
+- Only the tools of a pi extension work. Its event hooks do not apply to Claude, for example one that blocks commands
+- A tool gets only the working folder from pi. Reading anything else, for example the pi session, fails with an error. Commands run through pi and questions or messages to the user do nothing and return no result, so a tool that needs the result can fail
+
+### Loop summary
+
+| Field | Description |
+|-------|-------------|
+| `model`, `effort` | As in a `claude` step |
+| `path`, `validator`, `wordLimit` | As in every [loop summary](https://github.com/matrixlord/pi-pipeliner#loop-summary) |
+
+A summary does not wait for the usage limit: after 3 failures the loop continues with the previous summary. Each attempt is stopped after 7200 seconds.
+
+### Environment variables
+
+| Variable | Description |
+|----------|-------------|
+| `PIPELINER_CLAUDE_BIN` | Path of the `claude` command. Default `claude` |
+| `PIPELINER_CLAUDE_RETRY_WAIT_MS` | Wait between attempts, in milliseconds. Default `10000` |
+| `PIPELINER_CLAUDE_LIMIT_WAIT_MS` | Wait after the usage limit is reached, in milliseconds. Default `1800000` |
+| `PIPELINER_PI_SDK` | Folder of the pi package, if it is not found through `PATH` |
+
+## Run the tests
+
+```bash
+bash ~/.pi/extensions/pipeliner-claude/run-tests.sh
+```

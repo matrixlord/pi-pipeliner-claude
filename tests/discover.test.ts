@@ -34,7 +34,7 @@ section("discoverExtensionEntries");
   assert(!rel.some((e) => e.includes("pipeliner")), "skips pipeliner plugins");
 }
 
-section("loadPiTools — later directories override earlier ones; broken extensions are skipped");
+section("loadPiTools: later directories override earlier ones; broken extensions are skipped");
 {
   const warnings: string[] = [];
   const tools = await loadPiTools([dirA, dirB], "/work", (m) => warnings.push(m));

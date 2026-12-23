@@ -5,7 +5,7 @@ import { recordUsage, RunUsageCollector } from "../usage.ts";
 const start = (over: any = {}) => ({ input_tokens: 2, cache_creation_input_tokens: 10, cache_read_input_tokens: 5, cache_creation: { ephemeral_5m_input_tokens: 4, ephemeral_1h_input_tokens: 6 }, output_tokens: 1, ...over });
 const reported = (over: any = {}) => ({ inputTokens: 2, outputTokens: 80, cacheReadInputTokens: 5, cacheCreationInputTokens: 10, cacheCreationEphemeral1hInputTokens: 6, ...over });
 
-section("parseStreamLine — request events and run cost");
+section("parseStreamLine: request events and run cost");
 {
   const s: any = parseStreamLine(JSON.stringify({ type: "stream_event", event: { type: "message_start", message: { model: "m", usage: { input_tokens: 1 } } } }))[0];
   assert(s.kind === "request_start" && s.model === "m" && s.usage.input_tokens === 1, "message_start parsed");
@@ -16,7 +16,7 @@ section("parseStreamLine — request events and run cost");
   assert(r.costUsd === 0.75, "cost is this run's, not the session total");
 }
 
-section("RunUsageCollector — final counts per request");
+section("RunUsageCollector: final counts per request");
 {
   const c = new RunUsageCollector();
   c.started("claude-opus-5-5", start());
@@ -26,7 +26,7 @@ section("RunUsageCollector — final counts per request");
   assert(JSON.stringify(u.requests[0]) === JSON.stringify({ model: "claude-opus-5-5", input: 2, cacheRead: 5, cacheWrite5m: 4, cacheWrite1h: 6, output: 80 }), "output from the final event, cache writes split by lifetime");
 }
 
-section("RunUsageCollector — long Haiku prompts");
+section("RunUsageCollector: long Haiku prompts");
 {
   const c = new RunUsageCollector();
   for (const read of [99_988, 99_989]) {
@@ -37,7 +37,7 @@ section("RunUsageCollector — long Haiku prompts");
   assert(u.requests[0].longPrompt === undefined && u.requests[1].longPrompt === 100_000, "marked only above 100000 prompt tokens, cached ones included");
 }
 
-section("RunUsageCollector — requests missing from the stream");
+section("RunUsageCollector: requests missing from the stream");
 {
   const c = new RunUsageCollector();
   c.started("claude-opus-5-5-20261001", start());
@@ -48,7 +48,7 @@ section("RunUsageCollector — requests missing from the stream");
   assert(u.incomplete.length === 1 && u.incomplete[0].model === "claude-haiku-5-5", "flagged only where prompt length changes the price");
 }
 
-section("RunUsageCollector — similar model names stay apart");
+section("RunUsageCollector: similar model names stay apart");
 {
   const c = new RunUsageCollector();
   c.started("claude-opus-5-5", start());
@@ -57,7 +57,7 @@ section("RunUsageCollector — similar model names stay apart");
   assert(u.requests.length === 2 && u.requests[1].model === "claude-opus-5", "claude-opus-5 is not taken for claude-opus-5-5");
 }
 
-section("RunUsageCollector — interrupted request");
+section("RunUsageCollector: interrupted request");
 {
   const c = new RunUsageCollector();
   c.started("m", start());

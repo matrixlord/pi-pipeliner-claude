@@ -11,7 +11,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-run-"));
 const argsLog = path.join(dir, "args.log");
 process.env.FAKE_ARGS_LOG = argsLog;
 
-section("runClaude — successful run streams tool calls and returns the result text");
+section("runClaude: successful run streams tool calls and returns the result text");
 {
   process.env.FAKE_MODE = "ok";
   const lines: string[] = [];
@@ -25,7 +25,7 @@ section("runClaude — successful run streams tool calls and returns the result 
   assert(recorded.stdin === "the prompt" && recorded.argv.join(" ") === "-p --x", "prompt goes to stdin, args passed through");
 }
 
-section("runClaude — error and empty cases");
+section("runClaude: error and empty cases");
 {
   process.env.FAKE_MODE = "error";
   const e = await runClaude(["-p"], "p", dir, 10_000);
@@ -42,7 +42,7 @@ section("runClaude — error and empty cases");
   process.env.PIPELINER_CLAUDE_BIN = path.join(here, "fake-claude.mjs");
 }
 
-section("runClaude — timeout kills the process");
+section("runClaude: timeout kills the process");
 {
   process.env.FAKE_MODE = "hang";
   const started = Date.now();
@@ -51,7 +51,7 @@ section("runClaude — timeout kills the process");
   assert(t.usage.requests.length === 1 && t.usage.requests[0].input === 3 && t.usage.incomplete.length === 1, "a killed run keeps its usage and is marked incomplete");
 }
 
-section("runClaude — exiting the parent process kills running claude processes");
+section("runClaude: exiting the parent process kills running claude processes");
 {
   const pidFile = path.join(dir, "fake.pid");
   const script = `
