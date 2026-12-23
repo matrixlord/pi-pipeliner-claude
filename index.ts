@@ -9,6 +9,7 @@ import { summarize, validateSummaryConfig } from "./summary.ts";
 
 const MAX_VALIDATOR_RETRIES = 10;
 const DEFAULT_RETRIES = 3;
+const MAX_TIMEOUT_SECONDS = 2_147_483;
 const RETRY_WAIT_MS = Number(process.env.PIPELINER_CLAUDE_RETRY_WAIT_MS ?? 10_000);
 const USAGE_LIMIT = /^You've hit your .*limit/;
 
@@ -130,7 +131,7 @@ export const executor = {
     const appendSystemPrompt = [systemPrompt, skills].filter((s) => s.length > 0).join("\n\n");
     const mcp = mapped.bridge.length > 0 ? writeMcpConfig(mapped.bridge, cwd) : undefined;
     const maxRetries = step.retry ?? DEFAULT_RETRIES;
-    const timeoutMs = (step.timeout ?? DEFAULT_TIMEOUT_SECONDS) * 1000;
+    const timeoutMs = Math.min(step.timeout ?? DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS) * 1000;
 
     const fail = (output: string, failReason: string) => ({
       stepId: step.id,

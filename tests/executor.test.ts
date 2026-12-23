@@ -182,6 +182,21 @@ section("execute: a crash after some text gives that text");
   assert(!r.failed && r.output === "FIRST UNFINISHED" && fs.readFileSync(path.join(dir, "state"), "utf8") === "1", `finished and unfinished text become the output without a retry (got ${JSON.stringify(r.output)})`);
 }
 
+section("execute: very large timeout does not stop the step at once");
+{
+  process.env.FAKE_MODE = "ok";
+  const realSetTimeout = globalThis.setTimeout;
+  const delays: any[] = [];
+  (globalThis as any).setTimeout = (fn: any, ms: any, ...rest: any[]) => { delays.push(ms); return realSetTimeout(fn, ms, ...rest); };
+  for (const timeout of [2147483, 2147484]) {
+    resetState();
+    const r: any = await exec({ id: "s", path: "p.md", retry: 1, tools: [], timeout });
+    assert(r.output === "OK-1" && !r.failed, `timeout ${timeout} lets the first attempt finish`);
+  }
+  globalThis.setTimeout = realSetTimeout;
+  assert(delays.filter((ms) => ms === 2_147_483_000).length === 2, "timeout above the maximum counts as the maximum");
+}
+
 section("execute: usage limit waits and retries without using up retries");
 {
   resetState();

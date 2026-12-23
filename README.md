@@ -71,7 +71,7 @@ Set the `summary` of a [loop](https://github.com/matrixlord/pi-pipeliner#loop-su
 | `tools` | no | The only tools Claude may use. Default: `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls`. Empty list: no tools |
 | `retry` | no | Extra attempts when Claude returns an error or gives no answer, 10 seconds apart. At least `1`, default `3` |
 | `validator` | no | Script that checks the answer, up to 10 times, as in a prompt step |
-| `timeout` | no | Seconds before an attempt is stopped. If Claude does not end within 5 more seconds, it is killed. Each correction for the validator gets the same time again. Default `7200` |
+| `timeout` | no | Seconds before an attempt is stopped. If Claude does not end within 5 more seconds, it is killed. Each correction for the validator gets the same time again. Default `7200`. Values above `2147483`, about 25 days, count as `2147483` |
 
 Every step also accepts the [fields for every step](https://github.com/matrixlord/pi-pipeliner#fields-for-every-step): `async`, `persistOnFailure`, `input` and `inputEscapeCondition`.
 
