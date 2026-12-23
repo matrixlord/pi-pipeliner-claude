@@ -93,6 +93,7 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 - Tools that an extension registers inside an event handler, for example `session_start`, are not found. The same goes for tools registered after a call to `pi.events`
 - After you add a tool to an extension, restart pi
 - Only the tools of a pi extension work. Its event hooks do not apply to Claude, for example one that blocks commands
+- Claude sees the PNG, JPEG, GIF and WebP images that a tool returns. When the tool reports an error, Claude gets only the text
 - A tool gets only the working folder from pi. Reading anything else, for example the pi session, fails with an error. Commands run through pi and questions or messages to the user do nothing and return no result, so a tool that needs the result can fail
 
 ### Loop summary

@@ -2,7 +2,7 @@ export interface BridgeTool {
   name: string;
   description: string;
   parameters: unknown;
-  run: (params: any) => Promise<{ text: string; isError: boolean }>;
+  run: (params: any) => Promise<{ text: string; content?: unknown[]; isError: boolean }>;
 }
 
 const PROTOCOL_FALLBACK = "2025-06-18";
@@ -38,8 +38,8 @@ export function createMcpHandler(tools: Map<string, BridgeTool>) {
         const tool = tools.get(params?.name);
         if (!tool) return fail(-32602, `Unknown tool: ${params?.name}`);
         try {
-          const { text, isError } = await tool.run(params?.arguments ?? {});
-          return ok({ content: [{ type: "text", text }], isError });
+          const { text, content, isError } = await tool.run(params?.arguments ?? {});
+          return ok({ content: content ?? [{ type: "text", text }], isError });
         } catch (err) {
           return ok({ content: [{ type: "text", text: `ERROR: ${err instanceof Error ? err.message : String(err)}` }], isError: true });
         }

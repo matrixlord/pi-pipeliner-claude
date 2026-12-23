@@ -20,6 +20,13 @@ export async function loadPiTools(dirs: string[], cwd: string, warn: (message: s
   return tools;
 }
 
+const isImage = (item: any): boolean => item?.type === "image";
+
+function itemText(item: any): string {
+  if (isImage(item)) return `[${item.mimeType} image]`;
+  return item?.type === "text" ? item.text : JSON.stringify(item);
+}
+
 export function toBridgeTool(tool: PiToolDefinition, cwd: string): BridgeTool {
   const ctx = createToolContext(cwd);
   return {
@@ -28,11 +35,12 @@ export function toBridgeTool(tool: PiToolDefinition, cwd: string): BridgeTool {
     parameters: tool.parameters,
     async run(params) {
       const result = await tool.execute(`call_${Date.now()}`, params, new AbortController().signal, () => {}, ctx);
-      const text = (result?.content ?? [])
-        .map((c: any) => (c?.type === "text" ? c.text : JSON.stringify(c)))
-        .join("\n");
+      const items: any[] = result?.content ?? [];
+      const text = items.map(itemText).join("\n");
       const isError = !!(result?.details?.error || result?.details?.blocked);
-      return { text, isError };
+      if (isError || !items.some(isImage)) return { text, isError };
+      const content = items.map((c) => (isImage(c) ? { type: "image", data: c.data, mimeType: c.mimeType } : { type: "text", text: itemText(c) }));
+      return { text, content, isError };
     },
   };
 }

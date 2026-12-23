@@ -156,6 +156,49 @@ export default function (pi: any) {
   assert(["importing", "loading... ", "searching", "still searching... "].every((text) => run.stderr.includes(text)), "the output goes to stderr");
 }
 
+section("images from a tool reach Claude as images");
+{
+  const cwd = path.join(dir, "images");
+  fs.mkdirSync(path.join(cwd, ".pi", "extensions"), { recursive: true });
+  fs.writeFileSync(path.join(cwd, ".pi", "extensions", "shot.ts"), `
+export default function (pi: any) {
+  pi.registerTool({
+    name: "shot",
+    parameters: { type: "object", properties: {} },
+    async execute(_id: string, params: any) { return params; },
+  });
+}
+`);
+  const image = { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" };
+  const text = (value: string) => ({ type: "text", text: value });
+  const other = { type: "other", v: 1 };
+  const calls = [
+    { content: [image] },
+    { content: [text("before"), image, other, text("after")] },
+    { content: [text("a"), text("b"), other] },
+    { content: [] },
+    { content: [text("failed"), image], details: { error: "failed" } },
+  ];
+  const config = writeMcpConfig(["shot"], cwd);
+  const server = JSON.parse(fs.readFileSync(config.path, "utf8")).mcpServers.pi;
+  const run = spawnSync(server.command, server.args, {
+    cwd,
+    env: { ...process.env, ...server.env },
+    input: calls.map((c, id) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "shot", arguments: c } }) + "\n").join(""),
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  config.cleanup();
+  const answers = run.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  const returns = (id: number, content: unknown[], isError = false) =>
+    JSON.stringify(answers.find((a) => a.id === id)?.result) === JSON.stringify({ content, isError });
+  assert(returns(0, [image]), "a single image stays an image");
+  assert(returns(1, [text("before"), image, text(JSON.stringify(other)), text("after")]), "text and images keep their order");
+  assert(returns(2, [text(`a\nb\n${JSON.stringify(other)}`)]), "a result without images is one text");
+  assert(returns(3, [text("")]), "an empty result is an empty text");
+  assert(returns(4, [text("failed\n[image/png image]")], true), "an error is one text that names the image without its data");
+}
+
 section("the server stops when its stdin closes, also while an extension has a running timer");
 {
   const cwd = path.join(dir, "timer");
