@@ -1,6 +1,6 @@
 # pipeliner-claude
 
-Executor plugin for the pipeliner extension. Adds the `claude` step type, which runs a prompt through the Claude Code CLI (`claude -p`), and lets loops summarise through Claude (`"summary": { "type": "claude", ... }`). The step reference (fields, tool mapping, bridge, logging, report) is documented in the pipeliner README, section "Claude Step (plugin)", and the summary fields in its subsection "Loop summaries with Claude"; the plugin mechanism itself is documented in its section "Executor Plugins".
+Executor plugin for the [pipeliner](https://github.com/matrixlord/pi-pipeliner) extension. Adds the `claude` step type, which runs a prompt through the Claude Code CLI (`claude -p`), and lets loops summarise through Claude (`"summary": { "type": "claude", ... }`). The step reference (fields, tool mapping, bridge, logging, report) is documented in the pipeliner README, section "Claude Step (plugin)", and the summary fields in its subsection "Loop summaries with Claude"; the plugin mechanism itself is documented in its section "Executor Plugins".
 
 ## Install
 
