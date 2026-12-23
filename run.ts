@@ -35,6 +35,11 @@ export function claudeBinary(): string {
   return process.env.PIPELINER_CLAUDE_BIN || "claude";
 }
 
+export function failureReason(result: RunResult, timeoutSeconds: number): string {
+  if (result.timedOut) return `timed out after ${timeoutSeconds}s`;
+  return result.output || result.stderr || `claude exited with code ${result.exitCode} and produced no response`;
+}
+
 export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs: number, log?: (line: string) => void): Promise<RunResult> {
   return new Promise((resolve) => {
     const proc = spawn(claudeBinary(), args, { cwd, stdio: ["pipe", "pipe", "pipe"] });

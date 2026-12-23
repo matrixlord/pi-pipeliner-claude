@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { buildClaudeArgs, EFFORT_LEVELS } from "./args.ts";
 import { recordUsage } from "./usage.ts";
-import { DEFAULT_TIMEOUT_SECONDS, runClaude, type RunResult } from "./run.ts";
+import { DEFAULT_TIMEOUT_SECONDS, failureReason, runClaude } from "./run.ts";
 
 const TIMEOUT_MS = DEFAULT_TIMEOUT_SECONDS * 1000;
 
@@ -14,11 +14,6 @@ export function validateSummaryConfig(config: any, ctx: any): string | null {
     return `${p}.effort must be one of ${EFFORT_LEVELS.join(", ")}`;
   }
   return null;
-}
-
-function failure(result: RunResult): string {
-  if (result.timedOut) return `timed out after ${DEFAULT_TIMEOUT_SECONDS}s`;
-  return result.output || result.stderr || `claude exited with code ${result.exitCode} and produced no response`;
 }
 
 export async function summarize(prompt: string, config: any, ctx: any) {
@@ -35,7 +30,7 @@ export async function summarize(prompt: string, config: any, ctx: any) {
     });
     const result = await runClaude(args, message, process.cwd(), TIMEOUT_MS, log);
     recordUsage(ctx.usage, sessionId, result.usage);
-    if (!result.output || result.isError) throw new Error(failure(result));
+    if (!result.output || result.isError) throw new Error(failureReason(result, DEFAULT_TIMEOUT_SECONDS));
     return result.output;
   };
 

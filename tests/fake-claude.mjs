@@ -21,11 +21,11 @@ const MODEL = "claude-sonnet-5-5";
 const inputUsage = { input_tokens: 3, cache_creation_input_tokens: 10, cache_read_input_tokens: 100 };
 const requestStart = () => emit({ type: "stream_event", event: { type: "message_start", message: { model: MODEL, usage: { ...inputUsage, cache_creation: { ephemeral_5m_input_tokens: 4, ephemeral_1h_input_tokens: 6 }, output_tokens: 1 } } } });
 const requestUsage = () => emit({ type: "stream_event", event: { type: "message_delta", usage: { ...inputUsage, output_tokens: 7 } } });
-const result = (text, isError = false) => {
+const result = (text, isError = false, errors = undefined) => {
   requestStart();
   requestUsage();
   emit({
-    type: "result", subtype: isError ? "error" : "success", is_error: isError, result: text,
+    type: "result", subtype: isError ? "error" : "success", is_error: isError, result: text, errors,
     usage: { ...inputUsage, output_tokens: 7 },
     model_usage_since_last_result: { [MODEL]: { canonicalModel: MODEL, inputTokens: 3, outputTokens: 7, cacheReadInputTokens: 100, cacheCreationInputTokens: 10, cacheCreationEphemeral1hInputTokens: 6, costUSD: 0.25 } },
     total_cost_usd: 0.25 * call, num_turns: 2, stop_reason: "end_turn",
@@ -51,6 +51,12 @@ if (mode === "split") {
 
 emit({ type: "system", subtype: "init" });
 if (mode === "empty") { result(""); process.exit(0); }
+if (mode === "errors-field") { result(undefined, true, ["REAL CAUSE", "second cause"]); process.exit(1); }
+if (mode === "errors-after-text") {
+  emit({ type: "assistant", message: { content: [{ type: "text", text: "partial words" }] } });
+  result(undefined, true, ["REAL CAUSE"]);
+  process.exit(1);
+}
 if (mode === "error") { result("model exploded", true); process.exit(1); }
 if (mode === "flaky" && call === 1) { result(""); process.exit(0); }
 if (mode === "limited" && call <= 2) { result("You've hit your 5-hour limit · resets 3am (Europe/Athens)", true); process.exit(1); }

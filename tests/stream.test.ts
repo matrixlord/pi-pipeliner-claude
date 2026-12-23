@@ -24,6 +24,11 @@ section("parseStreamLine: result");
   assert(e.kind === "result" && e.text === "final" && e.isError === false && e.costUsd === 0.5 && e.numTurns === 3, "result event parsed");
   const err: any = parseStreamLine(JSON.stringify({ type: "result", result: "bad", is_error: true }))[0];
   assert(err.isError === true && err.text === "bad", "is_error propagated");
+  const text = (data: any) => (parseStreamLine(JSON.stringify({ type: "result", ...data }))[0] as any).text;
+  assert(text({ is_error: true, errors: ["one", 2, "two"] }) === "one\ntwo", "errors field is the text of a failed result");
+  assert(text({ is_error: true, result: "bad", errors: ["one"] }) === "bad", "result text wins over the errors field");
+  assert(text({ is_error: true }) === "" && text({ is_error: true, errors: "one" }) === "", "missing or malformed errors field ignored");
+  assert(text({ is_error: false, errors: ["one"] }) === "", "errors field of a successful result ignored");
 }
 
 section("parseStreamLine: noise");

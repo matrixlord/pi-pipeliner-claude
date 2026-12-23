@@ -15,6 +15,12 @@ function contentToString(content: unknown): string {
   return JSON.stringify(content ?? "");
 }
 
+function resultText(data: any): string {
+  if (typeof data.result === "string" && data.result) return data.result;
+  if (data.is_error !== true || !Array.isArray(data.errors)) return "";
+  return data.errors.filter((e: unknown) => typeof e === "string").join("\n");
+}
+
 function runCost(modelUsage: Record<string, any> | undefined, sessionCost: number | undefined): number | undefined {
   return modelUsage ? Object.values(modelUsage).reduce((sum, model) => sum + (model.costUSD ?? 0), 0) : sessionCost;
 }
@@ -62,7 +68,7 @@ export function parseStreamLine(line: string): StreamEvent[] {
   if (data.type === "result") {
     return [{
       kind: "result",
-      text: typeof data.result === "string" ? data.result : "",
+      text: resultText(data),
       isError: data.is_error === true,
       usage: data.usage ?? {},
       modelUsage: data.model_usage_since_last_result,

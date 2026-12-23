@@ -73,7 +73,7 @@ section("summarize: defaults and logging");
 
 section("summarize: failures throw so the core can retry");
 {
-  const failing: Array<[string, string]> = [["empty", "produced no response"], ["error", "model exploded"], ["crash", "claude blew up"]];
+  const failing: Array<[string, string]> = [["empty", "produced no response"], ["error", "model exploded"], ["errors-field", "REAL CAUSE"], ["errors-after-text", "REAL CAUSE"], ["crash", "claude blew up"]];
   for (const [mode, expected] of failing) {
     reset(mode);
     let message = "";

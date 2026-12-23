@@ -164,6 +164,12 @@ section("execute: retry on empty response, then failure");
   process.env.FAKE_MODE = "crash";
   const c: any = await exec({ id: "s", path: "p.md", retry: 1, tools: [] });
   assert(c.failed === true && c.failReason.includes("claude blew up"), "crash fails with stderr");
+  for (const mode of ["errors-field", "errors-after-text"]) {
+    resetState();
+    process.env.FAKE_MODE = mode;
+    const x: any = await exec({ id: "s", path: "p.md", retry: 1, tools: [] });
+    assert(x.failed === true && x.failReason.startsWith('Step "s" returned no response from Claude: REAL CAUSE'), `${mode}: fails with claude's errors`);
+  }
 }
 
 section("execute: usage limit waits and retries without using up retries");
@@ -195,6 +201,30 @@ section("execute: validator re-prompts the same session with --resume");
   const f: any = await exec({ id: "s", path: "p.md", validator: "/v.sh", tools: [] });
   assert(f.failed === true && f.failReason.includes("output validation failed after 10 attempts"), "validator exhausted -> failed");
   assert(fs.readFileSync(path.join(dir, "state"), "utf8") === "10", "10 attempts made (1 initial + 9 re-prompts)");
+}
+
+section("execute: a failed correction shows its cause");
+{
+  const cases: Array<[string, string]> = [
+    ["errors-field", "REAL CAUSE\nsecond cause"],
+    ["errors-after-text", "REAL CAUSE"],
+    ["error", "model exploded"],
+    ["limited", "You've hit your 5-hour limit · resets 3am (Europe/Athens)"],
+    ["crash", "claude blew up"],
+    ["empty", "claude exited with code 0 and produced no response"],
+    ["hang", "timed out after 3s"],
+  ];
+  for (const [mode, cause] of cases) {
+    resetState();
+    process.env.FAKE_MODE = "ok";
+    const runValidatorScript = async () => {
+      fs.rmSync(path.join(dir, "state"), { force: true });
+      process.env.FAKE_MODE = mode;
+      return { exitCode: 1, stdout: "use FINAL" };
+    };
+    const r: any = await executor.execute({ id: "s", path: "p.md", validator: "/v.sh", tools: [], timeout: 3 }, { helpers: { ...helpers, runValidatorScript }, usage, isDebug: true, variables: {}, basePath: dir });
+    assert(r.failed === true && r.failReason === `Step "s" returned no response from Claude while fixing validator feedback: ${cause}`, `${mode}: ${JSON.stringify(cause)} (got ${JSON.stringify(r.failReason)})`);
+  }
 }
 
 section("report");

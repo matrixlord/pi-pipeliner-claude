@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import { buildClaudeArgs, EFFORT_LEVELS } from "./args.ts";
 import { listBridgeTools, writeMcpConfig } from "./bridge.ts";
 import { mapTools } from "./tools.ts";
-import { DEFAULT_TIMEOUT_SECONDS, runClaude, type RunResult } from "./run.ts";
+import { DEFAULT_TIMEOUT_SECONDS, failureReason, runClaude, type RunResult } from "./run.ts";
 import { recordUsage } from "./usage.ts";
 import { summarize, validateSummaryConfig } from "./summary.ts";
 
@@ -181,9 +181,7 @@ export const executor = {
         let costUsd = result.costUsd ?? 0;
 
         if (!result.output || result.isError) {
-          lastFailure = result.timedOut
-            ? `timed out after ${timeoutMs / 1000}s`
-            : result.output || result.stderr || `claude exited with code ${result.exitCode} and produced no response`;
+          lastFailure = failureReason(result, timeoutMs / 1000);
           log(`Claude step "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: ${lastFailure}`);
           if (USAGE_LIMIT.test(result.output)) {
             const limitWaitMs = Number(process.env.PIPELINER_CLAUDE_LIMIT_WAIT_MS ?? 30 * 60_000);
@@ -220,7 +218,7 @@ export const executor = {
             result = next;
             log(`  [validator] model response (${result.output.length} chars):\n${result.output}`);
             if (!result.output || result.isError) {
-              return fail(result.output, `Step "${step.id}" returned no response from Claude while fixing validator feedback`);
+              return fail(result.output, `Step "${step.id}" returned no response from Claude while fixing validator feedback: ${failureReason(result, timeoutMs / 1000)}`);
             }
           }
           if (!passed) {
