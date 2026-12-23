@@ -2,11 +2,11 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { BRIDGE_SERVER_NAME } from "./tools.ts";
 
 const BRIDGE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "bridge");
-const REGISTER = path.join(BRIDGE_DIR, "register.mjs");
+const REGISTER = pathToFileURL(path.join(BRIDGE_DIR, "register.mjs")).href;
 const SERVER = path.join(BRIDGE_DIR, "server.ts");
 
 const listCache = new Map<string, string[]>();

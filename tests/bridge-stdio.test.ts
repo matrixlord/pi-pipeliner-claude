@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { assert, section, finish } from "./harness.ts";
 import { listBridgeTools, writeMcpConfig, clearBridgeToolCache } from "../bridge.ts";
 
@@ -81,6 +82,33 @@ section("bridge runs from an npm install (Node strips no types inside node_modul
   });
   const names = run.status === 0 ? JSON.parse(run.stdout) : [];
   assert(names.includes("ls") && names.includes("my_tool"), "tools are listed from inside node_modules");
+}
+
+section("bridge starts from an install path with #, ? and %20");
+{
+  const root = path.join(import.meta.dirname, "..");
+  const installed = path.join(dir, "C# why? a%20b", "pipeliner-claude");
+  for (const name of ["package.json", "bridge.ts", "tools.ts", "bridge"]) {
+    fs.cpSync(path.join(root, name), path.join(installed, name), { recursive: true });
+  }
+  const bridge = await import(pathToFileURL(path.join(installed, "bridge.ts")).href);
+  let names: string[] = [];
+  try {
+    names = bridge.listBridgeTools(dir);
+  } catch {}
+  assert(names.includes("ls") && names.includes("my_tool"), "tools are listed");
+
+  const config = bridge.writeMcpConfig(["ls"], dir);
+  const server = JSON.parse(fs.readFileSync(config.path, "utf8")).mcpServers.pi;
+  const run = spawnSync(server.command, server.args, {
+    cwd: dir,
+    env: { ...process.env, ...server.env },
+    input: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) + "\n",
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  assert(run.stdout.includes('"name":"ls"'), "the MCP server answers");
+  config.cleanup();
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
