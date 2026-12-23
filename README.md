@@ -84,6 +84,7 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 ### Tools
 
 - `tools` takes `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls` and the names of tools that your pi extensions register
+- Claude uses these tools without asking you for permission. By default it can run commands and change files. To prevent that, set `tools` without `bash`, `write` and `edit`, as in the [quick start](#quick-start)
 - An unknown tool is an error before the run
 - Claude cannot use your other MCP servers or slash commands in these steps
 - With `read` or `bash`, Claude also gets the list of your pi skills
