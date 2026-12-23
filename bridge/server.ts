@@ -4,13 +4,15 @@ import { loadPiTools, toBridgeTool } from "./registry.ts";
 import { extensionDirs } from "./discover.ts";
 
 const warn = (message: string) => process.stderr.write(`[pipeliner-pi-bridge] ${message}\n`);
+const writeOut = process.stdout.write.bind(process.stdout);
+process.stdout.write = process.stderr.write.bind(process.stderr);
 
 const cwd = process.env.PIPELINER_BRIDGE_CWD || process.cwd();
 const dirs = extensionDirs(cwd, os.homedir());
 const tools = await loadPiTools(dirs, cwd, warn);
 
 if (process.argv.includes("--list")) {
-  process.stdout.write(JSON.stringify([...tools.keys()]), () => process.exit(0));
+  writeOut(JSON.stringify([...tools.keys()]), () => process.exit(0));
   await new Promise(() => {});
 }
 
@@ -25,4 +27,4 @@ for (const name of requested) {
   }
 }
 
-serveStdio(createMcpHandler(exposed));
+serveStdio(createMcpHandler(exposed), writeOut);

@@ -111,5 +111,50 @@ section("bridge starts from an install path with #, ? and %20");
   config.cleanup();
 }
 
+section("output of an extension stays out of the tool list and the MCP answers");
+{
+  const cwd = path.join(dir, "printing");
+  fs.mkdirSync(path.join(cwd, ".pi", "extensions"), { recursive: true });
+  fs.writeFileSync(path.join(cwd, ".pi", "extensions", "printing.ts"), `
+console.log("importing");
+export default function (pi: any) {
+  process.stdout.write("loading... ");
+  pi.registerTool({
+    name: "printing_tool",
+    parameters: { type: "object", properties: {} },
+    async execute() {
+      console.log("searching");
+      process.stdout.write("still searching... ");
+      return { content: [{ type: "text", text: "found" }] };
+    },
+  });
+}
+`);
+  let names: string[] = [];
+  try {
+    names = listBridgeTools(cwd);
+  } catch {}
+  assert(names.includes("ls") && names.includes("printing_tool"), "tools are listed");
+
+  const config = writeMcpConfig(["printing_tool"], cwd);
+  const server = JSON.parse(fs.readFileSync(config.path, "utf8")).mcpServers.pi;
+  const requests = [{ id: 1, method: "initialize" }, { id: 2, method: "tools/call", params: { name: "printing_tool" } }, { id: 3, method: "ping" }];
+  const run = spawnSync(server.command, server.args, {
+    cwd,
+    env: { ...process.env, ...server.env },
+    input: requests.map((r) => JSON.stringify({ jsonrpc: "2.0", ...r }) + "\n").join(""),
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  config.cleanup();
+  let answers: any[] = [];
+  try {
+    answers = run.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  } catch {}
+  assert(answers.map((a) => a.id).sort().join(",") === "1,2,3", "stdout holds only the MCP answers");
+  assert(answers.find((a) => a.id === 2)?.result.content[0].text === "found", "the tool result arrives");
+  assert(["importing", "loading... ", "searching", "still searching... "].every((text) => run.stderr.includes(text)), "the output goes to stderr");
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 finish();

@@ -89,6 +89,7 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 - With `read` or `bash`, Claude also gets the list of your pi skills
 - pi extension tools are found in `~/.pi/extensions`, `~/.pi/agent/extensions` and the project's `.pi/extensions`: single files, or folders with an `index.ts`, `index.js` or `index.mjs`. Tools of packages installed with `pi install` and of `pipeliner-*` folders are not found
 - An extension must also load in plain Node.js, or its tools are reported as unknown. Of the packages that pi provides, only `@earendil-works/pi-coding-agent` is found: install the others, for example `typebox`, in the extension's folder. Imports of its own files need the file extension (`./helper.ts`), and `enum` is not supported
+- An extension may print with `console.log` or `process.stdout.write`. A program that it starts must not print to the inherited stdout (`stdio: "inherit"`), or the step can fail
 - Tools that an extension registers inside an event handler, for example `session_start`, are not found. The same goes for tools registered after a call to `pi.events`
 - After you add a tool to an extension, restart pi
 - Only the tools of a pi extension work. Its event hooks do not apply to Claude, for example one that blocks commands
