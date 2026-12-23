@@ -33,7 +33,8 @@ const result = (text, isError = false) => {
 };
 
 if (mode === "crash") { process.stderr.write("claude blew up"); process.exit(3); }
-if (mode === "hang") { requestStart(); if (process.env.FAKE_PID_FILE) writeFileSync(process.env.FAKE_PID_FILE, String(process.pid)); await new Promise((r) => setTimeout(r, 30000)); process.exit(0); }
+if (mode === "stubborn") process.on("SIGTERM", () => {});
+if (mode === "hang" || mode === "stubborn") { requestStart(); if (process.env.FAKE_PID_FILE) writeFileSync(process.env.FAKE_PID_FILE, String(process.pid)); await new Promise((r) => setTimeout(r, 30000)); process.exit(0); }
 
 if (mode === "split") {
   const pause = () => new Promise((r) => setTimeout(r, 200));

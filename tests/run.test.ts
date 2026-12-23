@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { assert, section, finish } from "./harness.ts";
+import { processTree } from "../process-tree.ts";
 import { runClaude } from "../run.ts";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
@@ -10,6 +11,14 @@ process.env.PIPELINER_CLAUDE_BIN = path.join(here, "fake-claude.mjs");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-run-"));
 const argsLog = path.join(dir, "args.log");
 process.env.FAKE_ARGS_LOG = argsLog;
+const signaled: string[] = [];
+const kill = process.kill;
+const refusedPidFile = path.join(dir, "refused.mjs-stubborn.pid");
+process.kill = (pid, signal) => {
+  if (signal) signaled.push(`${pid} ${signal}`);
+  if (signal && fs.existsSync(refusedPidFile) && fs.readFileSync(refusedPidFile, "utf8") === String(pid)) throw new Error("EPERM");
+  return kill.call(process, pid, signal);
+};
 
 section("runClaude: successful run streams tool calls and returns the result text");
 {
@@ -53,10 +62,70 @@ section("runClaude: character split between two chunks");
 section("runClaude: timeout kills the process");
 {
   process.env.FAKE_MODE = "hang";
+  process.env.FAKE_PID_FILE = path.join(dir, "ended.pid");
   const started = Date.now();
   const t = await runClaude(["-p"], "p", dir, 400);
   assert(t.timedOut === true && Date.now() - started < 5000, "timed out and returned promptly");
   assert(t.usage.requests.length === 1 && t.usage.requests[0].input === 3 && t.usage.incomplete.length === 1, "a killed run keeps its usage and is marked incomplete");
+}
+
+section("runClaude: timeout ends a claude that ignores SIGTERM or runs behind a wrapper script");
+{
+  const fake = path.join(here, "fake-claude.mjs");
+  const wrapper = path.join(dir, "wrapper.sh");
+  fs.writeFileSync(wrapper, `#!/bin/bash\n("${fake}" "$@"; exit $?)\nexit $?\n`, { mode: 0o755 });
+  const refused = path.join(dir, "refused.mjs");
+  fs.symlinkSync(fake, refused);
+  const background = path.join(dir, "background.sh");
+  fs.writeFileSync(background, `#!/bin/bash\necho $$ > "${dir}/background.pid"\nFAKE_MODE=ok "${fake}" "$@"\nsleep 25 &\n`, { mode: 0o755 });
+  const crashed = path.join(dir, "crashed.sh");
+  fs.writeFileSync(crashed, `#!/bin/bash\necho $$ > "${dir}/crashed.pid"\nsleep 25 &\nkill -KILL $$\n`, { mode: 0o755 });
+  const restarting = path.join(dir, "restarting.sh");
+  fs.writeFileSync(restarting, `#!/bin/bash\ntrap : TERM\n"${fake}" "$@"\n"${fake}" "$@"\n`, { mode: 0o755 });
+  const pidIn = (name: string) => fs.readFileSync(path.join(dir, name), "utf8").trim();
+  const pipes = () => process.getActiveResourcesInfo().filter((name) => name === "PipeWrap").length;
+  const pipesBefore = pipes();
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const run = async (bin: string, mode: string) => {
+    const pidFile = path.join(dir, `${path.basename(bin)}-${mode}.pid`);
+    process.env.PIPELINER_CLAUDE_BIN = bin;
+    process.env.FAKE_MODE = mode;
+    process.env.FAKE_PID_FILE = pidFile;
+    const started = Date.now();
+    const result = await runClaude(["-p"], "p", dir, 4000);
+    const ms = Date.now() - started;
+    await new Promise((r) => setTimeout(r, 200));
+    const pid = fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, "utf8")) : undefined;
+    const survived = pid !== undefined && alive(pid);
+    if (survived) kill.call(process, pid, "SIGKILL");
+    return { result, ms, started: pid !== undefined, survived };
+  };
+  const [wrapped, stubborn, both, held, restarted, unkillable] = await Promise.all([run(wrapper, "hang"), run(fake, "stubborn"), run(wrapper, "stubborn"), run(background, "ok"), run(restarting, "hang"), run(refused, "stubborn"), run(crashed, "ok")]);
+  delete process.env.FAKE_PID_FILE;
+  process.env.PIPELINER_CLAUDE_BIN = fake;
+  assert(wrapped.result.timedOut && wrapped.ms < 8000, `wrapper script: returned promptly (${wrapped.ms}ms)`);
+  assert(wrapped.started && !wrapped.survived, "wrapper script: claude behind it is stopped");
+  assert(stubborn.result.timedOut && stubborn.ms > 8900 && stubborn.ms < 15_000, `SIGTERM ignored: returned after the grace time (${stubborn.ms}ms)`);
+  assert(stubborn.started && !stubborn.survived, "SIGTERM ignored: claude is killed");
+  assert(stubborn.result.usage.requests.length === 1 && stubborn.result.usage.incomplete.length === 1, "SIGTERM ignored: usage is kept");
+  assert(both.result.timedOut && both.ms < 15_000, `both: returned after the grace time (${both.ms}ms)`);
+  assert(both.started && !both.survived, "both: claude is killed after its wrapper is gone");
+  assert(held.result.output === "OK-1" && held.ms < 15_000, `output held open by a background process: returned with the answer (${held.ms}ms)`);
+  assert(pipes() === pipesBefore, "output held open by a background process: its pipes are closed");
+  assert(!signaled.some((entry) => entry.startsWith(`${pidIn("background.pid")} `)), "output held open by a background process: the exited process is not signaled");
+  assert(!signaled.some((entry) => entry.startsWith(`${pidIn("crashed.pid")} `)), "output held open by a background process: the crashed process is not signaled");
+  assert(restarted.started && !restarted.survived, "claude started again by its wrapper after the timeout: it is killed");
+  assert(unkillable.survived && unkillable.ms < 15_000, `claude that cannot be killed: returned after the grace time (${unkillable.ms}ms)`);
+  assert(!signaled.includes(`${pidIn("ended.pid")} SIGKILL`), "claude that ended at the timeout: not killed later");
+}
+
+section("processTree: without ps");
+{
+  const searchPath = process.env.PATH;
+  process.env.PATH = dir;
+  const pids = processTree([process.pid]);
+  process.env.PATH = searchPath;
+  assert(pids.length === 1 && pids[0] === process.pid, "the given process is still returned");
 }
 
 section("runClaude: exiting the parent process kills running claude processes");

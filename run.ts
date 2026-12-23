@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { killAll, processTree } from "./process-tree.ts";
 import { parseStreamLine, totalInputTokens, type StreamEvent } from "./stream.ts";
 import { RunUsageCollector, type RunUsage } from "./usage.ts";
 
@@ -18,6 +19,7 @@ export interface RunResult {
 
 export const DEFAULT_TIMEOUT_SECONDS = 2 * 60 * 60;
 
+const KILL_GRACE_MS = 5000;
 const LOG_LIMIT = 300;
 const clip = (s: string) => (s.length > LOG_LIMIT ? s.slice(0, LOG_LIMIT) + "…" : s);
 
@@ -45,6 +47,7 @@ export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs
     let resultEvent: Extract<StreamEvent, { kind: "result" }> | undefined;
     let timedOut = false;
     let settled = false;
+    let killTimer: NodeJS.Timeout | undefined;
 
     const handle = (event: StreamEvent) => {
       if (event.kind === "tool_use") {
@@ -82,6 +85,7 @@ export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs
       settled = true;
       liveProcesses.delete(proc);
       clearTimeout(timer);
+      clearTimeout(killTimer);
       if (buffer.trim()) parseStreamLine(buffer).forEach(handle);
       const raw = (resultEvent?.text || lastText).trim().replace(/\n{3,}/g, "\n\n");
       resolve({
@@ -101,7 +105,14 @@ export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs
 
     const timer = setTimeout(() => {
       timedOut = true;
-      try { proc.kill(); } catch {}
+      const running = proc.exitCode === null && proc.signalCode === null;
+      const pids = running ? processTree([proc.pid!]) : [];
+      killAll(pids, "SIGTERM");
+      killTimer = setTimeout(() => {
+        killAll(processTree(pids), "SIGKILL");
+        for (const pipe of proc.stdio) pipe?.destroy();
+        finish(1);
+      }, KILL_GRACE_MS);
     }, timeoutMs);
 
     proc.on("error", (err) => {
