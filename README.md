@@ -4,7 +4,12 @@ Executor plugin for the pipeliner extension. Adds the `claude` step type, which 
 
 ## Install
 
-Lives in `~/.pi/extensions/pipeliner-claude/`. Pipeliner autoloads every `pipeliner-*` directory from `~/.pi/extensions` and `{project-root}/.pi/extensions` on each `/pipe` run; no registration needed. To override it for one project, put a `pipeliner-claude` directory (or any directory exporting `type: "claude"`) in that project's `.pi/extensions`.
+```bash
+pi install npm:pi-pipeliner
+pi install npm:pi-pipeliner-claude
+```
+
+Or put it in `~/.pi/extensions/pipeliner-claude/`. Pipeliner autoloads every `pi-pipeliner-*` package installed with `pi install` and every `pipeliner-*` directory from `~/.pi/extensions` and `{project-root}/.pi/extensions` on each `/pipe` run; no registration needed. To override it for one project, put a `pipeliner-claude` directory (or any directory exporting `type: "claude"`) in that project's `.pi/extensions`.
 
 Requirements: `claude` CLI on `PATH`; a Node.js with `module.registerHooks` and native `.ts` execution (tested with Node 26.10, Claude Code 2.1.300).
 

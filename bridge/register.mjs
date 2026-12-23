@@ -1,5 +1,5 @@
-import { registerHooks } from "node:module";
-import { existsSync, realpathSync } from "node:fs";
+import { registerHooks, stripTypeScriptTypes } from "node:module";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, delimiter } from "node:path";
 
@@ -27,6 +27,12 @@ function locateSdk() {
 }
 
 registerHooks({
+  load(url, context, nextLoad) {
+    if (url.startsWith("file:") && url.includes("/node_modules/") && url.endsWith(".ts")) {
+      return { shortCircuit: true, format: "module", source: stripTypeScriptTypes(readFileSync(fileURLToPath(url), "utf8")) };
+    }
+    return nextLoad(url, context);
+  },
   resolve(specifier, context, nextResolve) {
     if ((specifier.startsWith(".") || specifier.startsWith("/")) && specifier.endsWith(".js") && context.parentURL?.startsWith("file:")) {
       const jsUrl = new URL(specifier, context.parentURL);

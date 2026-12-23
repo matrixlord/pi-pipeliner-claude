@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -68,6 +68,19 @@ section("MCP server over stdio");
   proc.kill();
   config.cleanup();
   assert(!fs.existsSync(config.path), "cleanup removes the temporary config");
+}
+
+section("bridge runs from an npm install (Node strips no types inside node_modules)");
+{
+  const installed = path.join(dir, "node_modules", "pi-pipeliner-claude", "bridge");
+  fs.cpSync(path.join(import.meta.dirname, "..", "bridge"), installed, { recursive: true });
+  const run = spawnSync(process.execPath, ["--import", path.join(installed, "register.mjs"), path.join(installed, "server.ts"), "--list"], {
+    cwd: dir,
+    env: { ...process.env, PIPELINER_BRIDGE_CWD: dir },
+    encoding: "utf8",
+  });
+  const names = run.status === 0 ? JSON.parse(run.stdout) : [];
+  assert(names.includes("ls") && names.includes("my_tool"), "tools are listed from inside node_modules");
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

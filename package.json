@@ -1,0 +1,19 @@
+{
+  "name": "pi-pipeliner-claude",
+  "version": "0.1.0",
+  "description": "Claude Code step type for the pi-pipeliner extension of the pi coding agent",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-extension",
+    "pi-coding-agent",
+    "pipeline"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
