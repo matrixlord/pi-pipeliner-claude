@@ -66,8 +66,8 @@ export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs
       }
     };
 
-    proc.stdout.on("data", (chunk: Buffer) => {
-      buffer += chunk.toString("utf8");
+    proc.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      buffer += chunk;
       let index: number;
       while ((index = buffer.indexOf("\n")) >= 0) {
         const line = buffer.slice(0, index);
@@ -75,7 +75,7 @@ export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs
         parseStreamLine(line).forEach(handle);
       }
     });
-    proc.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
+    proc.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
 
     const finish = (exitCode: number) => {
       if (settled) return;

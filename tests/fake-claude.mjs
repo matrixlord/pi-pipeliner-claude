@@ -35,6 +35,19 @@ const result = (text, isError = false) => {
 if (mode === "crash") { process.stderr.write("claude blew up"); process.exit(3); }
 if (mode === "hang") { requestStart(); if (process.env.FAKE_PID_FILE) writeFileSync(process.env.FAKE_PID_FILE, String(process.pid)); await new Promise((r) => setTimeout(r, 30000)); process.exit(0); }
 
+if (mode === "split") {
+  const pause = () => new Promise((r) => setTimeout(r, 200));
+  const line = Buffer.from(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "€" }) + "\n");
+  const middle = line.indexOf("€") + 1;
+  process.stdout.write(line.subarray(0, middle));
+  process.stderr.write(Buffer.from("€").subarray(0, 1));
+  await pause();
+  process.stdout.write(line.subarray(middle));
+  process.stderr.write(Buffer.from("€").subarray(1));
+  await pause();
+  process.exit(0);
+}
+
 emit({ type: "system", subtype: "init" });
 if (mode === "empty") { result(""); process.exit(0); }
 if (mode === "error") { result("model exploded", true); process.exit(1); }

@@ -42,6 +42,14 @@ section("runClaude: error and empty cases");
   process.env.PIPELINER_CLAUDE_BIN = path.join(here, "fake-claude.mjs");
 }
 
+section("runClaude: character split between two chunks");
+{
+  process.env.FAKE_MODE = "split";
+  const s = await runClaude(["-p"], "p", dir, 10_000);
+  assert(s.output === "€", "kept whole in the answer");
+  assert(s.stderr === "€", "kept whole in stderr");
+}
+
 section("runClaude: timeout kills the process");
 {
   process.env.FAKE_MODE = "hang";
