@@ -51,7 +51,7 @@ export function createMcpHandler(tools: Map<string, BridgeTool>) {
   };
 }
 
-export function serveStdio(handler: (message: any) => Promise<any | null>, write: (text: string) => void): void {
+export function serveStdio(handler: (message: any) => Promise<any | null>, write: (text: string, done?: () => void) => void): void {
   let buffer = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (chunk: string) => {
@@ -72,4 +72,5 @@ export function serveStdio(handler: (message: any) => Promise<any | null>, write
       });
     }
   });
+  process.stdin.on("end", () => write("", () => process.exit(0)));
 }

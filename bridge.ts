@@ -10,6 +10,18 @@ const REGISTER = pathToFileURL(path.join(BRIDGE_DIR, "register.mjs")).href;
 const SERVER = path.join(BRIDGE_DIR, "server.ts");
 
 const listCache = new Map<string, string[]>();
+const liveConfigDirs = new Set<string>();
+
+function removeConfigDir(dir: string): void {
+  fs.rmSync(dir, { recursive: true, force: true });
+  liveConfigDirs.delete(dir);
+}
+
+process.on("exit", () => {
+  for (const dir of liveConfigDirs) {
+    try { removeConfigDir(dir); } catch {}
+  }
+});
 
 export function listBridgeTools(cwd: string): string[] {
   const cached = listCache.get(cwd);
@@ -31,6 +43,7 @@ export function clearBridgeToolCache(): void {
 
 export function writeMcpConfig(bridgeTools: string[], cwd: string): { path: string; cleanup: () => void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pipeliner-claude-"));
+  liveConfigDirs.add(dir);
   const file = path.join(dir, "mcp.json");
   const config = {
     mcpServers: {
@@ -42,5 +55,5 @@ export function writeMcpConfig(bridgeTools: string[], cwd: string): { path: stri
     },
   };
   fs.writeFileSync(file, JSON.stringify(config));
-  return { path: file, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  return { path: file, cleanup: () => removeConfigDir(dir) };
 }

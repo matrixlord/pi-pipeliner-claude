@@ -156,5 +156,55 @@ export default function (pi: any) {
   assert(["importing", "loading... ", "searching", "still searching... "].every((text) => run.stderr.includes(text)), "the output goes to stderr");
 }
 
+section("the server stops when its stdin closes, also while an extension has a running timer");
+{
+  const cwd = path.join(dir, "timer");
+  fs.mkdirSync(path.join(cwd, ".pi", "extensions"), { recursive: true });
+  fs.writeFileSync(path.join(cwd, ".pi", "extensions", "timer.ts"), `
+export default function (pi: any) {
+  setInterval(() => {}, 1000);
+  pi.registerTool({
+    name: "long_answer",
+    parameters: { type: "object", properties: {} },
+    async execute() { return { content: [{ type: "text", text: "x".repeat(1000000) }] }; },
+  });
+}
+`);
+  const config = writeMcpConfig(["long_answer"], cwd);
+  const server = JSON.parse(fs.readFileSync(config.path, "utf8")).mcpServers.pi;
+  const run = spawnSync(server.command, server.args, {
+    cwd,
+    env: { ...process.env, ...server.env },
+    input: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "long_answer" } }) + "\n",
+    encoding: "utf8",
+    timeout: 10_000,
+    killSignal: "SIGKILL",
+  });
+  config.cleanup();
+  assert(run.status === 0, "it exits by itself");
+  assert(run.stdout.length > 1000000 && run.stdout.endsWith("\n"), "a long answer to a request sent just before arrives whole");
+}
+
+section("exiting the parent process removes the temporary configs");
+{
+  const tmp = path.join(dir, "tmp");
+  fs.mkdirSync(tmp);
+  const script = `
+    import * as fs from "node:fs";
+    import { writeMcpConfig } from ${JSON.stringify(new URL("../bridge.ts", import.meta.url).href)};
+    const configs = [1, 2, 3].map(() => writeMcpConfig(["ls"], "/"));
+    configs[0].cleanup();
+    console.log(configs.map((c) => fs.existsSync(c.path)).join(","));
+    process.exit(0);
+  `;
+  const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    env: { ...process.env, TMPDIR: tmp },
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  assert(run.stdout.trim() === "false,true,true", "cleanup removes only its own config");
+  assert(run.status === 0 && !fs.readdirSync(tmp).some((name) => name.startsWith("pipeliner-claude-")), "the others are removed on exit");
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 finish();
