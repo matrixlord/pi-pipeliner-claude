@@ -51,6 +51,26 @@ section("runClaude: error and empty cases");
   process.env.PIPELINER_CLAUDE_BIN = path.join(here, "fake-claude.mjs");
 }
 
+section("runClaude: text after the last tool call is kept when claude does not finish");
+{
+  const cases: Array<[string, string[][], string]> = [
+    ["several text blocks", [["tool"], ["start"], ["text", "FIRST "], ["text", "SECOND"]], "FIRST SECOND"],
+    ["finished and unfinished text", [["tool"], ["start"], ["delta", "FIR"], ["delta", "ST "], ["text", "FIRST "], ["delta", "UNFIN"], ["delta", "ISHED"]], "FIRST UNFINISHED"],
+    ["only unfinished text", [["start"], ["delta", "UNFIN"], ["delta", "ISHED"]], "UNFINISHED"],
+    ["restarted request", [["start"], ["delta", "HAL"], ["start"], ["delta", "HALF"]], "HALF"],
+    ["text before a tool call", [["start"], ["text", "BEFORE"], ["delta", "BEFORE"], ["tool"]], ""],
+    ["finished run", [["start"], ["text", "FIRST "], ["delta", "SECOND"], ["text", "SECOND"], ["result", "FINAL"]], "FINAL"],
+    ["timeout", [["tool"], ["start"], ["text", "FIRST "], ["delta", "UNFINISHED"], ["hang"]], "FIRST UNFINISHED"],
+  ];
+  process.env.FAKE_MODE = "cut";
+  for (const [name, writes, expected] of cases) {
+    process.env.FAKE_WRITES = JSON.stringify(writes);
+    const r = await runClaude(["-p"], "p", dir, name === "timeout" ? 3000 : 10_000);
+    assert(r.output === expected && r.timedOut === (name === "timeout"), `${name}: ${JSON.stringify(expected)} (got ${JSON.stringify(r.output)})`);
+  }
+  delete process.env.FAKE_WRITES;
+}
+
 section("runClaude: character split between two chunks");
 {
   process.env.FAKE_MODE = "split";

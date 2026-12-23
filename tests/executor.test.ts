@@ -172,6 +172,16 @@ section("execute: retry on empty response, then failure");
   }
 }
 
+section("execute: a crash after some text gives that text");
+{
+  resetState();
+  process.env.FAKE_MODE = "cut";
+  process.env.FAKE_WRITES = JSON.stringify([["tool"], ["start"], ["text", "FIRST "], ["delta", "UNFINISHED"]]);
+  const r: any = await exec({ id: "s", path: "p.md", retry: 1, tools: [] });
+  delete process.env.FAKE_WRITES;
+  assert(!r.failed && r.output === "FIRST UNFINISHED" && fs.readFileSync(path.join(dir, "state"), "utf8") === "1", `finished and unfinished text become the output without a retry (got ${JSON.stringify(r.output)})`);
+}
+
 section("execute: usage limit waits and retries without using up retries");
 {
   resetState();

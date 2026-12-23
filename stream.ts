@@ -2,6 +2,7 @@ export type StreamEvent =
   | { kind: "tool_use"; id: string; name: string; input: unknown }
   | { kind: "tool_result"; id: string; content: string; isError: boolean }
   | { kind: "assistant_text"; text: string; stopReason?: string; usage?: any }
+  | { kind: "text_delta"; text: string }
   | { kind: "request_start"; model: string; usage: any }
   | { kind: "request_usage"; usage: any }
   | { kind: "result"; text: string; isError: boolean; usage: any; modelUsage?: Record<string, any>; costUsd?: number; numTurns?: number; stopReason?: string }
@@ -59,6 +60,10 @@ export function parseStreamLine(line: string): StreamEvent[] {
 
   if (data.type === "stream_event" && data.event?.type === "message_start") {
     return [{ kind: "request_start", model: data.event.message.model, usage: data.event.message.usage ?? {} }];
+  }
+
+  if (data.type === "stream_event" && data.event?.type === "content_block_delta" && data.event.delta?.type === "text_delta") {
+    return [{ kind: "text_delta", text: data.event.delta.text }];
   }
 
   if (data.type === "stream_event" && data.event?.type === "message_delta" && data.event.usage) {

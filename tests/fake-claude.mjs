@@ -50,6 +50,19 @@ if (mode === "split") {
 }
 
 emit({ type: "system", subtype: "init" });
+if (mode === "cut") {
+  const writes = {
+    start: requestStart,
+    tool: () => emit({ type: "assistant", message: { content: [{ type: "tool_use", id: "tu1", name: "Read", input: {} }] } }),
+    text: (text) => emit({ type: "assistant", message: { content: [{ type: "text", text }] } }),
+    delta: (text) => emit({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } } }),
+    result: (text) => result(text),
+    hang: () => new Promise((r) => setTimeout(r, 30000)),
+  };
+  for (const [name, text] of JSON.parse(process.env.FAKE_WRITES)) await writes[name](text);
+  process.stderr.write("claude blew up");
+  process.exit(3);
+}
 if (mode === "empty") { result(""); process.exit(0); }
 if (mode === "errors-field") { result(undefined, true, ["REAL CAUSE", "second cause"]); process.exit(1); }
 if (mode === "errors-after-text") {

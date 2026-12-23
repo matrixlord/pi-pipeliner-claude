@@ -82,6 +82,16 @@ section("summarize: failures throw so the core can retry");
   }
 }
 {
+  for (const writes of [[["text", "HALF A SUMMARY"]], [["delta", "HALF A SUMMARY"]]]) {
+    process.env.FAKE_WRITES = JSON.stringify(writes);
+    reset("cut");
+    let message = "";
+    try { await executor.summarize("P", {}, ctx()); } catch (e) { message = (e as Error).message; }
+    assert(message === "claude blew up", `crash after ${writes[0][0]}: cut off summary is not accepted (got ${JSON.stringify(message)})`);
+  }
+  delete process.env.FAKE_WRITES;
+}
+{
   reset("flaky");
   let message = "";
   try { await executor.summarize("P", {}, ctx()); } catch (e) { message = (e as Error).message; }

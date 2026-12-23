@@ -30,7 +30,7 @@ export async function summarize(prompt: string, config: any, ctx: any) {
     });
     const result = await runClaude(args, message, process.cwd(), TIMEOUT_MS, log);
     recordUsage(ctx.usage, sessionId, result.usage);
-    if (!result.output || result.isError) throw new Error(failureReason(result, DEFAULT_TIMEOUT_SECONDS));
+    if (!result.sawResult || !result.output || result.isError) throw new Error(failureReason(result, DEFAULT_TIMEOUT_SECONDS));
     return result.output;
   };
 

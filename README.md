@@ -103,7 +103,7 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 | `model`, `effort` | As in a `claude` step |
 | `path`, `validator`, `wordLimit` | As in every [loop summary](https://github.com/matrixlord/pi-pipeliner#loop-summary) |
 
-A summary does not wait for the usage limit: after 3 failures the loop continues with the previous summary. Each attempt is stopped after 7200 seconds.
+A summary does not wait for the usage limit: after 3 failures the loop continues with the previous summary. Each attempt is stopped after 7200 seconds. An attempt that is stopped or crashes counts as failed, even when Claude already wrote text.
 
 ### Environment variables
 

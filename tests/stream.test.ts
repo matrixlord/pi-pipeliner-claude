@@ -31,6 +31,14 @@ section("parseStreamLine: result");
   assert(text({ is_error: false, errors: ["one"] }) === "", "errors field of a successful result ignored");
 }
 
+section("parseStreamLine: unfinished text");
+{
+  const delta = (d: any) => parseStreamLine(JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: d } }))[0] as any;
+  const text = delta({ type: "text_delta", text: "hel" });
+  assert(text.kind === "text_delta" && text.text === "hel", "text delta parsed");
+  assert(delta({ type: "thinking_delta", thinking: "x" }).kind === "other" && delta({ type: "input_json_delta", partial_json: "{" }).kind === "other", "thinking and tool input deltas ignored");
+}
+
 section("parseStreamLine: noise");
 {
   assert(parseStreamLine("").length === 0, "empty line ignored");

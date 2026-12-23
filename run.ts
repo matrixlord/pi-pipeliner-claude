@@ -37,7 +37,7 @@ export function claudeBinary(): string {
 
 export function failureReason(result: RunResult, timeoutSeconds: number): string {
   if (result.timedOut) return `timed out after ${timeoutSeconds}s`;
-  return result.output || result.stderr || `claude exited with code ${result.exitCode} and produced no response`;
+  return (result.sawResult && result.output) || result.stderr || `claude exited with code ${result.exitCode} and produced no response`;
 }
 
 export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs: number, log?: (line: string) => void): Promise<RunResult> {
@@ -48,7 +48,8 @@ export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs
     const requests = new RunUsageCollector();
     let buffer = "";
     let stderr = "";
-    let lastText = "";
+    let text = "";
+    let unfinishedText = "";
     let resultEvent: Extract<StreamEvent, { kind: "result" }> | undefined;
     let timedOut = false;
     let settled = false;
@@ -57,13 +58,18 @@ export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs
     const handle = (event: StreamEvent) => {
       if (event.kind === "tool_use") {
         toolNames.set(event.id, event.name);
-        lastText = "";
+        text = "";
+        unfinishedText = "";
         log?.(`  [tool] → ${event.name}(${clip(JSON.stringify(event.input))})`);
       } else if (event.kind === "tool_result") {
         log?.(`  [tool] ← ${toolNames.get(event.id) ?? "unknown"}${event.isError ? " [error]" : ""} ${clip(JSON.stringify(event.content))}`);
       } else if (event.kind === "assistant_text") {
-        lastText = event.text;
+        text += event.text;
+        unfinishedText = "";
+      } else if (event.kind === "text_delta") {
+        unfinishedText += event.text;
       } else if (event.kind === "request_start") {
+        unfinishedText = "";
         requests.started(event.model, event.usage);
       } else if (event.kind === "request_usage") {
         requests.updated(event.usage);
@@ -92,7 +98,7 @@ export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs
       clearTimeout(timer);
       clearTimeout(killTimer);
       if (buffer.trim()) parseStreamLine(buffer).forEach(handle);
-      const raw = (resultEvent?.text || lastText).trim().replace(/\n{3,}/g, "\n\n");
+      const raw = (resultEvent?.text || text + unfinishedText).trim().replace(/\n{3,}/g, "\n\n");
       resolve({
         output: raw,
         isError: resultEvent?.isError === true,
