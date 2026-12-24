@@ -4,6 +4,10 @@
   "description": "Claude Code step type for the pi-pipeliner extension of the pi coding agent",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/matrixlord/pi-pipeliner-claude.git"
+  },
   "keywords": [
     "pi-package",
     "pi",
