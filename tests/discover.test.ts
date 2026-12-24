@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { assert, section, finish } from "./harness.ts";
-import { discoverExtensionEntries, isPipelinerPlugin } from "../bridge/discover.ts";
+import { discoverExtensionEntries, isPipelinerPlugin, selectEntries } from "../bridge/discover.ts";
 import { loadPiTools, toBridgeTool } from "../bridge/registry.ts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-discover-"));
@@ -34,17 +34,34 @@ section("discoverExtensionEntries");
   assert(!rel.some((e) => e.includes("pipeliner")), "skips pipeliner plugins");
 }
 
-section("loadPiTools: later directories override earlier ones; broken extensions are skipped");
+section("loadPiTools: the first extension that registers a name wins; broken extensions are skipped");
 {
   const warnings: string[] = [];
-  const tools = await loadPiTools([dirA, dirB], "/work", (m) => warnings.push(m));
+  const tools = await loadPiTools(discoverExtensionEntries([dirA, dirB]), (m) => warnings.push(m));
   assert(tools.has("ls"), "built-in ls tool present");
   assert(tools.has("alpha_tool") && tools.has("single_tool"), "extension tools loaded");
   assert(!tools.has("must_not_load") && !tools.has("must_not_load_either"), "pipeliner plugins not loaded as pi tools");
   const shared = toBridgeTool(tools.get("shared_tool")!, "/work");
-  assert((await shared.run({})).text === "from-b:/work", "later directory wins and the tool runs with ctx.cwd");
+  assert((await shared.run({})).text === "from-a:/work", "first directory wins and the tool runs with ctx.cwd");
   assert(warnings.some((w) => w.includes("broken")), "broken extension reported");
   assert(!warnings.some((w) => w.includes("nofn")), "extension without a default function is ignored silently");
+}
+
+section("loadPiTools: within one extension the last registration wins");
+{
+  const twice = path.join(root, "twice.mjs");
+  write(twice, `${toolExt("again", "one").replace("export default function", "function one")}\n${toolExt("again", "two").replace("export default function", "function two")}\nexport default (pi) => { one(pi); two(pi); };`);
+  const tools = await loadPiTools([twice], () => {});
+  assert((await toBridgeTool(tools.get("again")!, "/work").run({})).text === "two:/work", "the second registration replaces the first");
+}
+
+section("selectEntries: pi's order first, then the folder entries pi does not list");
+{
+  const pi = (file: string, fromPackage = false, enabled = true) => ({ path: file, fromPackage, enabled });
+  const entries = selectEntries(["/p/a.ts", "/p/b.ts", "/p/off.ts", "/h/x.ts", "/h/pkg/index.ts"], [
+    pi("/p/b.ts"), pi("/p/a.ts"), pi("/p/off.ts", false, false), pi("/settings/entry.ts"), pi("/h/pkg/index.ts", true), pi("/n/off.ts", true, false), pi("/n/on.ts", true),
+  ]);
+  assert(entries.join() === "/p/b.ts,/p/a.ts,/h/pkg/index.ts,/n/on.ts,/h/x.ts", `ordered, disabled ones left out, nothing twice (got ${entries.join()})`);
 }
 
 section("built-in ls tool");
@@ -52,7 +69,7 @@ section("built-in ls tool");
   write(path.join(root, "lsdir", "b.txt"), "x");
   write(path.join(root, "lsdir", "A.txt"), "x");
   write(path.join(root, "lsdir", "sub", "f"), "x");
-  const tools = await loadPiTools([], root, () => {});
+  const tools = await loadPiTools([], () => {});
   const ls = toBridgeTool(tools.get("ls")!, root);
   const out = await ls.run({ path: "lsdir" });
   assert(out.text === "A.txt\nb.txt\nsub/" && !out.isError, "lists entries case-insensitively sorted, directories suffixed with /");

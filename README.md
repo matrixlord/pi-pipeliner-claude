@@ -19,6 +19,7 @@ git clone https://github.com/matrixlord/pi-pipeliner-claude ~/.pi/extensions/pip
 To install it for one project only, run `pi install -l npm:pi-pipeliner-claude` in the project, or clone it to `.pi/extensions/pipeliner-claude` there.
 
 You also need:
+- a pi that runs on Node.js, for example installed with npm or Homebrew. The standalone program from pi's GitHub releases is not supported
 - the `claude` command (Claude Code CLI), installed and signed in
 - a Node.js that runs `.ts` files directly and has `module.registerHooks`. Tested with Node.js 26.10 and Claude Code 2.1.300
 
@@ -84,19 +85,23 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 ### Tools
 
 - `tools` takes `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls` and the names of tools that your pi extensions register
+- When a pi extension replaces `read`, `write`, `edit`, `bash`, `grep` or `find` by registering a tool with that name, Claude gets this version instead of its own
 - Claude uses these tools without asking you for permission. By default it can run commands and change files. To prevent that, set `tools` without `bash`, `write` and `edit`, as in the [quick start](#quick-start)
-- An unknown tool is an error before the run
+- An unknown tool is an error before the run. So is a failure to list the tools of your extensions, except for a step with an empty `tools`
 - Claude cannot use your other MCP servers or slash commands in these steps
 - With `read` or `bash`, Claude also gets the list of your pi skills
-- pi extension tools are found in `~/.pi/extensions`, `~/.pi/agent/extensions` and the project's `.pi/extensions`: single files, or folders with an `index.ts`, `index.js` or `index.mjs`. Tools of packages installed with `pi install` and of `pipeliner-*` folders are not found
-- An extension must also load in plain Node.js, or its tools are reported as unknown. Of the packages that pi provides, only `@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai` are found: install the others, for example `typebox`, in the extension's folder. From `@earendil-works/pi-ai`, `StringEnum` works, but `Type`, `complete`, `getModel` and other exports that pi adds for extensions do not, nor do subpaths such as `@earendil-works/pi-ai/compat`. Imports of its own files need the file extension (`./helper.ts`), and `enum` is not supported
+- pi extension tools are found in the project's `.pi/extensions`, `~/.pi/agent/extensions` and `~/.pi/extensions`: single files, or folders with an `index.ts`, `index.js` or `index.mjs`
+- They are also found in packages installed with `pi install`, for all projects or for one. When you run pi in your home folder, its project packages count only if the trust is saved (`/trust`) or `defaultProjectTrust` is `always`
+- Extensions that you disabled in pi are left out, and so are Pipeliner and its plugins (`pipeliner-*`, `pi-pipeliner-*`). Extensions from `pi -e` or from `extensions` in pi's settings are not found
+- When several extensions register the same name, the one that pi uses counts. Those that pi does not load itself, for example from `~/.pi/extensions`, come last
+- An extension must also load in plain Node.js, or it is left out: its new tools are reported as unknown, and instead of a tool that it replaces Claude gets its own, without a message. The packages that pi provides, for example `typebox`, are found. Imports of its own files need the file extension (`./helper.ts`), imports of types need `type` (`import type { ExtensionAPI }`), and `enum` is not supported
 - An extension may print with `console.log` or `process.stdout.write`. A program that it starts must not print to the inherited stdout (`stdio: "inherit"`), or the step can fail
 - Tools that an extension registers inside an event handler, for example `session_start`, are not found. The same goes for tools registered after a call to `pi.events`
-- After you add a tool to an extension, restart pi
+- After you add or replace a tool, or change your packages, restart pi
 - Only the tools of a pi extension work. Its event hooks do not apply to Claude, for example one that blocks commands
-- As in pi, arguments go through the tool's `prepareArguments`, are converted to its `parameters` (`"5"` to `5`) and are refused with an error when they do not match. If the pi package is not found, they are not converted or checked: set `PIPELINER_PI_SDK`
+- As in pi, arguments go through the tool's `prepareArguments`, are converted to its `parameters` (`"5"` to `5`) and are refused with an error when they do not match. If the pi package is not found, they are not converted or checked, and tools of installed packages are not found: set `PIPELINER_PI_SDK`
 - Claude sees the PNG, JPEG, GIF and WebP images that a tool returns. When the tool reports an error, Claude gets only the text
-- A tool gets only the working folder from pi. Reading anything else, for example the pi session, fails with an error. Commands run through pi and questions or messages to the user do nothing and return no result, so a tool that needs the result can fail
+- A tool gets only the working folder from pi. The model, the thinking level, the session id and the session file are empty. Reading anything else, for example the messages of the pi session, fails with an error. Commands run through pi and questions or messages to the user do nothing and return no result, so a tool that needs the result can fail
 
 ### Loop summary
 

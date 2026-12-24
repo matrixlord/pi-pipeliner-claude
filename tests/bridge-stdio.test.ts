@@ -7,6 +7,9 @@ import { assert, section, finish } from "./harness.ts";
 import { listBridgeTools, writeMcpConfig, clearBridgeToolCache } from "../bridge.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-stdio-"));
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-stdio-home-"));
+process.env.HOME = home;
+delete process.env.PI_CODING_AGENT_DIR;
 fs.mkdirSync(path.join(dir, "inner"));
 fs.writeFileSync(path.join(dir, "file.txt"), "x");
 fs.mkdirSync(path.join(dir, ".pi", "extensions", "mytool"), { recursive: true });
@@ -331,4 +334,5 @@ section("exiting the parent process removes the temporary configs");
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
+fs.rmSync(home, { recursive: true, force: true });
 finish();

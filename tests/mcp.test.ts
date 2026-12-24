@@ -53,14 +53,16 @@ section("shim pi: registerTool is captured, other pi.* calls are ignored with a 
   assert(warnings.length === 2 && warnings[0].includes("pi.on()") && warnings[1].includes("pi.registerCommand()"), "each unsupported pi.* method warns once");
 }
 
-section("tool context: only cwd is real");
+section("tool context: only cwd is real, model and session are empty");
 {
   const ctx: any = createToolContext("/work");
   assert(ctx.cwd === "/work" && ctx.hasUI === false, "cwd and hasUI provided");
   assert(ctx.ui.notify("x") === undefined && ctx.ui.setStatus("a", "b") === undefined, "ui calls are no-ops");
-  let message = "";
-  try { ctx.sessionManager; } catch (e: any) { message = e.message; }
-  assert(message.includes("ctx.sessionManager"), "unsupported ctx members throw an error naming the member");
+  assert(ctx.model === undefined && ctx.thinkingLevel === undefined, "no model and no thinking level");
+  assert(ctx.sessionManager.getSessionId() === "" && ctx.sessionManager.getSessionFile() === undefined, "empty session id and no session file");
+  const error = (read: () => unknown) => { try { read(); return ""; } catch (e: any) { return e.message; } };
+  assert(error(() => ctx.modelRegistry).includes("uses ctx.modelRegistry, which"), "unsupported ctx members throw an error naming the member");
+  assert(error(() => ctx.sessionManager.getEntries()).includes("uses ctx.sessionManager.getEntries, which"), "so do the other members of sessionManager");
 }
 
 finish();

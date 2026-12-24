@@ -1,7 +1,8 @@
 import * as os from "node:os";
 import { createMcpHandler, serveStdio, type BridgeTool } from "./mcp.ts";
 import { loadPiTools, toBridgeTool } from "./registry.ts";
-import { extensionDirs } from "./discover.ts";
+import { discoverExtensionEntries, extensionDirs, selectEntries } from "./discover.ts";
+import { listPiExtensions } from "./packages.ts";
 import { loadValidateArguments } from "./validate.ts";
 
 const warn = (message: string) => process.stderr.write(`[pipeliner-pi-bridge] ${message}\n`);
@@ -9,8 +10,9 @@ const writeOut = process.stdout.write.bind(process.stdout);
 process.stdout.write = process.stderr.write.bind(process.stderr);
 
 const cwd = process.env.PIPELINER_BRIDGE_CWD || process.cwd();
-const dirs = extensionDirs(cwd, os.homedir());
-const tools = await loadPiTools(dirs, cwd, warn);
+const home = os.homedir();
+const entries = selectEntries(discoverExtensionEntries(extensionDirs(cwd, home)), await listPiExtensions(cwd, home, warn));
+const tools = await loadPiTools(entries, warn);
 
 if (process.argv.includes("--list")) {
   writeOut(JSON.stringify([...tools.keys()]), () => process.exit(0));

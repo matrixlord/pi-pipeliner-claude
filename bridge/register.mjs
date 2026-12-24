@@ -5,6 +5,19 @@ import { dirname, join, delimiter } from "node:path";
 
 const SDK = "@earendil-works/pi-coding-agent";
 const PI_AI = "@earendil-works/pi-ai";
+const PI_PACKAGES = new Set([
+  SDK,
+  "@earendil-works/pi-agent-core",
+  "@earendil-works/pi-tui",
+  PI_AI,
+  `${PI_AI}/compat`,
+  `${PI_AI}/models`,
+  `${PI_AI}/oauth`,
+  `${PI_AI}/providers/all`,
+  "typebox",
+  "typebox/compile",
+  "typebox/value",
+]);
 let sdkUrl;
 
 function locateSdk() {
@@ -27,6 +40,19 @@ function locateSdk() {
   return undefined;
 }
 
+function resolveFromPi(specifier, context, nextResolve) {
+  const name = specifier.replace(/^@mariozechner\//, "@earendil-works/").replace(/^@sinclair\/typebox/, "typebox");
+  if (!PI_PACKAGES.has(name)) return undefined;
+  sdkUrl ??= locateSdk();
+  if (!sdkUrl) return undefined;
+  if (name === SDK) return { shortCircuit: true, url: sdkUrl };
+  if (name === PI_AI || name === `${PI_AI}/compat`) {
+    const extensionView = new URL("core/extensions/pi-ai-extension-view.js", sdkUrl);
+    if (existsSync(fileURLToPath(extensionView))) return { shortCircuit: true, url: extensionView.href };
+  }
+  return nextResolve(name, { ...context, parentURL: sdkUrl });
+}
+
 registerHooks({
   load(url, context, nextLoad) {
     if (url.startsWith("file:") && url.includes("/node_modules/") && url.endsWith(".ts")) {
@@ -45,11 +71,8 @@ registerHooks({
     try {
       return nextResolve(specifier, context);
     } catch (err) {
-      if (specifier === SDK || specifier === PI_AI) {
-        sdkUrl ??= locateSdk();
-        if (sdkUrl && specifier === PI_AI) return nextResolve(specifier, { ...context, parentURL: sdkUrl });
-        if (sdkUrl) return { shortCircuit: true, url: sdkUrl };
-      }
+      const resolved = resolveFromPi(specifier, context, nextResolve);
+      if (resolved) return resolved;
       throw err;
     }
   },

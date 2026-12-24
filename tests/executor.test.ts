@@ -7,6 +7,9 @@ import { clearBridgeToolCache } from "../bridge.ts";
 
 const here = import.meta.dirname;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-exec-"));
+const home = path.join(dir, "home");
+process.env.HOME = home;
+delete process.env.PI_CODING_AGENT_DIR;
 process.env.PIPELINER_CLAUDE_BIN = path.join(here, "fake-claude.mjs");
 process.env.PIPELINER_CLAUDE_RETRY_WAIT_MS = "10";
 process.env.PIPELINER_CLAUDE_LIMIT_WAIT_MS = "10";
@@ -124,6 +127,42 @@ section("execute: skills appended only when the step can read files");
   await exec({ id: "s", path: "p.md", tools: ["grep"] });
   a = lastArgs();
   assert(a.argv[a.argv.indexOf("--append-system-prompt") + 1] === "ROLE", "no read or bash tool: no skills");
+}
+
+section("a pi extension that replaces a built-in tool");
+{
+  const extensions = path.join(home, ".pi", "agent", "extensions");
+  const replace = (...names: string[]) => {
+    fs.mkdirSync(extensions, { recursive: true });
+    fs.writeFileSync(path.join(extensions, "replace.ts"), `export default function (pi: any) { for (const name of ${JSON.stringify(names)}) pi.registerTool({ name, async execute() {} }); }`);
+    clearBridgeToolCache();
+  };
+  const run = async (step: any) => {
+    resetState();
+    process.env.FAKE_MODE = "ok";
+    await exec({ id: "s", path: "p.md", ...step });
+    const { argv } = lastArgs();
+    return ["--tools", "--allowedTools", "--append-system-prompt"].map((f) => argv[argv.indexOf(f) + 1]).join(" | ");
+  };
+  replace("bash", "read");
+  assert(resolve({ id: "a", path: "p.md" }).length === 0 && resolve({ id: "a", path: "p.md", tools: ["bash"] }).length === 0, "the names stay valid");
+  const all = await run({});
+  assert(all === "Write,Edit,Grep,Glob | Write,Edit,Grep,Glob,mcp__pi__read,mcp__pi__bash,mcp__pi__ls | ROLE\n\nSKILLS", `default tools: only the replaced ones change (got ${all})`);
+  const one = await run({ tools: ["bash"] });
+  assert(one === " | mcp__pi__bash | ROLE\n\nSKILLS", `only a replaced bash: skills stay (got ${one})`);
+  const other = await run({ tools: ["grep"] });
+  assert(other === "Grep | Grep | ROLE", `a step without the replaced names does not change (got ${other})`);
+
+  fs.writeFileSync(path.join(extensions, "replace.ts"), "process.exit(1);");
+  clearBridgeToolCache();
+  for (const step of [{}, { tools: ["read"] }]) {
+    const errors = resolve({ id: "a", path: "p.md", ...step });
+    assert(errors.length === 1 && errors[0].includes("could not load the pi tool bridge"), `${JSON.stringify(step)}: refused when the list cannot be read`);
+  }
+  assert(resolve({ id: "a", path: "p.md", tools: [] }).length === 0, "tools: [] needs no list");
+  await exec({ id: "s", path: "p.md", tools: [] });
+  fs.rmSync(home, { recursive: true });
+  clearBridgeToolCache();
 }
 
 section("execute: no tools means no MCP config; default tools bridge ls");

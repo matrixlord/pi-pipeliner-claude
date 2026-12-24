@@ -17,12 +17,12 @@ export interface MappedTools {
   allowed: string[];
 }
 
-export function mapTools(tools: string[] | undefined): MappedTools {
+export function mapTools(tools: string[] | undefined, registered: string[] = []): MappedTools {
   const names = tools ?? DEFAULT_TOOLS;
   const builtin: string[] = [];
   const bridge: string[] = [];
   for (const name of names) {
-    const claudeName = BUILTIN_TOOL_MAP[name];
+    const claudeName = registered.includes(name) ? undefined : BUILTIN_TOOL_MAP[name];
     if (claudeName) {
       if (!builtin.includes(claudeName)) builtin.push(claudeName);
     } else if (!bridge.includes(name)) {

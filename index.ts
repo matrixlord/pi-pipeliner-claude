@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import { buildClaudeArgs, EFFORT_LEVELS } from "./args.ts";
 import { listBridgeTools, writeMcpConfig } from "./bridge.ts";
-import { mapTools } from "./tools.ts";
+import { DEFAULT_TOOLS, mapTools } from "./tools.ts";
 import { DEFAULT_TIMEOUT_SECONDS, failureReason, runClaude, type RunResult } from "./run.ts";
 import { recordUsage } from "./usage.ts";
 import { summarize, validateSummaryConfig } from "./summary.ts";
@@ -17,16 +17,14 @@ const label = (step: any, loopId?: string) =>
   loopId ? `Claude step "${step.id}" in loop "${loopId}"` : `Claude step "${step.id}"`;
 
 function toolErrors(step: any, cwd: string): string[] {
-  if (!Array.isArray(step.tools)) return [];
-  const { bridge } = mapTools(step.tools);
-  if (bridge.length === 0) return [];
+  if (step.tools?.length === 0) return [];
   let available: string[];
   try {
     available = listBridgeTools(cwd);
   } catch (err) {
     return [`could not load the pi tool bridge to check tools: ${err instanceof Error ? err.message : String(err)}`];
   }
-  return bridge.filter((name) => !available.includes(name)).map((name) => `unknown tool "${name}" (not a built-in tool and not registered by any pi extension)`);
+  return mapTools(step.tools, available).bridge.filter((name) => !available.includes(name)).map((name) => `unknown tool "${name}" (not a built-in tool and not registered by any pi extension)`);
 }
 
 export const executor = {
@@ -126,8 +124,9 @@ export const executor = {
     }
 
     const { promptUsed, systemPrompt, userPrompt, variableResolutions, resolvedPath } = assembled;
-    const mapped = mapTools(step.tools);
-    const skills = mapped.builtin.some((t) => t === "Read" || t === "Bash") ? await helpers.skillsPrompt(cwd) : "";
+    const tools: string[] = step.tools ?? DEFAULT_TOOLS;
+    const mapped = mapTools(tools, tools.length > 0 ? listBridgeTools(cwd) : []);
+    const skills = tools.some((t) => t === "read" || t === "bash") ? await helpers.skillsPrompt(cwd) : "";
     const appendSystemPrompt = [systemPrompt, skills].filter((s) => s.length > 0).join("\n\n");
     const mcp = mapped.bridge.length > 0 ? writeMcpConfig(mapped.bridge, cwd) : undefined;
     const maxRetries = step.retry ?? DEFAULT_RETRIES;

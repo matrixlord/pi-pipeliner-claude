@@ -27,13 +27,23 @@ const noopUi = new Proxy(function () {}, {
   apply: () => undefined,
 });
 
-export function createToolContext(cwd: string) {
-  const supported: Record<string, unknown> = { cwd, hasUI: false, ui: noopUi };
+function onlySupported(name: string, supported: Record<string, unknown>) {
   return new Proxy(supported, {
     get(target, prop) {
       if (typeof prop === "string" && prop in target) return target[prop];
       if (typeof prop === "symbol" || prop === "then") return undefined;
-      throw new Error(`This pi tool uses ctx.${prop}, which the pipeliner Claude bridge does not provide (only ctx.cwd is available)`);
+      throw new Error(`This pi tool uses ${name}.${prop}, which the pipeliner Claude bridge does not provide (only ctx.cwd is available)`);
     },
+  });
+}
+
+export function createToolContext(cwd: string) {
+  return onlySupported("ctx", {
+    cwd,
+    hasUI: false,
+    ui: noopUi,
+    model: undefined,
+    thinkingLevel: undefined,
+    sessionManager: onlySupported("ctx.sessionManager", { getSessionId: () => "", getSessionFile: () => undefined }),
   });
 }

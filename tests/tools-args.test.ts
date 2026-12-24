@@ -18,6 +18,14 @@ section("mapTools: non built-in names go through the bridge");
   assert(m.allowed.includes("mcp__pi__search_docs") && m.allowed.includes("mcp__pi__ls"), "bridged tools are allowed as mcp__pi__<name>");
 }
 
+section("mapTools: a name that a pi extension registered goes through the bridge");
+{
+  const m = mapTools(["read", "bash", "bash", "ls"], ["ls", "bash", "find"]);
+  assert(JSON.stringify(m) === JSON.stringify({ builtin: ["Read"], bridge: ["bash", "ls"], allowed: ["Read", "mcp__pi__bash", "mcp__pi__ls"] }), "bash is bridged, read stays Claude's own");
+  const d = mapTools(undefined, ["ls", "find"]);
+  assert(d.builtin.join() === "Read,Write,Edit,Bash,Grep" && d.bridge.join() === "find,ls", "default tools: only find is bridged besides ls");
+}
+
 section("mapTools: defaults, empty list and duplicates");
 {
   const d = mapTools(undefined);

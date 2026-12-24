@@ -1,16 +1,20 @@
 import { pathToFileURL } from "node:url";
 import { builtinBridgeTools } from "./builtin-tools.ts";
 import { createShimPi, createToolContext, type PiToolDefinition } from "./shim.ts";
-import { discoverExtensionEntries } from "./discover.ts";
 import type { BridgeTool } from "./mcp.ts";
 import type { ValidateArguments } from "./validate.ts";
 
-export async function loadPiTools(dirs: string[], cwd: string, warn: (message: string) => void): Promise<Map<string, PiToolDefinition>> {
+export async function loadPiTools(entries: string[], warn: (message: string) => void): Promise<Map<string, PiToolDefinition>> {
   const tools = new Map<string, PiToolDefinition>();
   for (const tool of builtinBridgeTools) tools.set(tool.name, tool);
 
-  const shim = createShimPi((tool) => { tools.set(tool.name, tool); }, warn);
-  for (const entry of discoverExtensionEntries(dirs)) {
+  const owners = new Map<string, string>();
+  for (const entry of entries) {
+    const shim = createShimPi((tool) => {
+      if ((owners.get(tool.name) ?? entry) !== entry) return;
+      owners.set(tool.name, entry);
+      tools.set(tool.name, tool);
+    }, warn);
     try {
       const mod = await import(pathToFileURL(entry).href);
       if (typeof mod.default === "function") await mod.default(shim);
