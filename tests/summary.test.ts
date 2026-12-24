@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { assert, section, finish } from "./harness.ts";
 import { executor } from "../index.ts";
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dirname;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-summary-"));
 process.env.PIPELINER_CLAUDE_BIN = path.join(here, "fake-claude.mjs");
 const argsLog = path.join(dir, "args.log");

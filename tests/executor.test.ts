@@ -5,7 +5,7 @@ import { assert, section, finish } from "./harness.ts";
 import { executor } from "../index.ts";
 import { clearBridgeToolCache } from "../bridge.ts";
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dirname;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-exec-"));
 process.env.PIPELINER_CLAUDE_BIN = path.join(here, "fake-claude.mjs");
 process.env.PIPELINER_CLAUDE_RETRY_WAIT_MS = "10";

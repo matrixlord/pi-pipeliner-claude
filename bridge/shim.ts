@@ -2,6 +2,7 @@ export interface PiToolDefinition {
   name: string;
   description?: string;
   parameters?: unknown;
+  prepareArguments?: (args: any) => any;
   execute: (...args: any[]) => Promise<any>;
 }
 

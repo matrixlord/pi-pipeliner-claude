@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, delimiter } from "node:path";
 
 const SDK = "@earendil-works/pi-coding-agent";
+const PI_AI = "@earendil-works/pi-ai";
 let sdkUrl;
 
 function locateSdk() {
@@ -44,8 +45,9 @@ registerHooks({
     try {
       return nextResolve(specifier, context);
     } catch (err) {
-      if (specifier === SDK) {
+      if (specifier === SDK || specifier === PI_AI) {
         sdkUrl ??= locateSdk();
+        if (sdkUrl && specifier === PI_AI) return nextResolve(specifier, { ...context, parentURL: sdkUrl });
         if (sdkUrl) return { shortCircuit: true, url: sdkUrl };
       }
       throw err;

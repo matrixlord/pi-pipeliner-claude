@@ -3,6 +3,7 @@ import { builtinBridgeTools } from "./builtin-tools.ts";
 import { createShimPi, createToolContext, type PiToolDefinition } from "./shim.ts";
 import { discoverExtensionEntries } from "./discover.ts";
 import type { BridgeTool } from "./mcp.ts";
+import type { ValidateArguments } from "./validate.ts";
 
 export async function loadPiTools(dirs: string[], cwd: string, warn: (message: string) => void): Promise<Map<string, PiToolDefinition>> {
   const tools = new Map<string, PiToolDefinition>();
@@ -27,17 +28,20 @@ function itemText(item: any): string {
   return item?.type === "text" ? item.text : JSON.stringify(item);
 }
 
-export function toBridgeTool(tool: PiToolDefinition, cwd: string): BridgeTool {
+export function toBridgeTool(tool: PiToolDefinition, cwd: string, validate?: ValidateArguments): BridgeTool {
   const ctx = createToolContext(cwd);
   return {
     name: tool.name,
     description: tool.description ?? tool.name,
     parameters: tool.parameters,
     async run(params) {
-      const result = await tool.execute(`call_${Date.now()}`, params, new AbortController().signal, () => {}, ctx);
+      const id = `call_${Date.now()}`;
+      let args = tool.prepareArguments ? tool.prepareArguments(params) : params;
+      if (validate && tool.parameters) args = validate(tool, { type: "toolCall", id, name: tool.name, arguments: args });
+      const result = await tool.execute(id, args, new AbortController().signal, () => {}, ctx);
       const items: any[] = result?.content ?? [];
       const text = items.map(itemText).join("\n");
-      const isError = !!(result?.details?.error || result?.details?.blocked);
+      const isError = result?.isError === true || !!(result?.details?.error || result?.details?.blocked);
       if (isError || !items.some(isImage)) return { text, isError };
       const content = items.map((c) => (isImage(c) ? { type: "image", data: c.data, mimeType: c.mimeType } : { type: "text", text: itemText(c) }));
       return { text, content, isError };

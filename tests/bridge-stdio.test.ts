@@ -199,6 +199,87 @@ export default function (pi: any) {
   assert(returns(4, [text("failed\n[image/png image]")], true), "an error is one text that names the image without its data");
 }
 
+section("tool arguments are prepared, converted and checked as in pi; isError marks a failure");
+{
+  const cwd = path.join(dir, "arguments");
+  fs.mkdirSync(path.join(cwd, ".pi", "extensions"), { recursive: true });
+  fs.writeFileSync(path.join(cwd, ".pi", "extensions", "arguments.ts"), `
+const answer = (params: any, more = {}) => ({ content: [{ type: "text", text: JSON.stringify(params) }], details: {}, ...more });
+const parameters = {
+  type: "object",
+  properties: { ids: { type: "array", items: { type: "string" } }, count: { type: "number" } },
+  required: ["ids", "count"],
+};
+export default function (pi: any) {
+  pi.registerTool({ name: "strict", parameters, async execute(_id: string, params: any) { return answer(params); } });
+  pi.registerTool({
+    name: "prepared",
+    parameters,
+    prepareArguments: ({ id, ...rest }: any) => (id ? { ...rest, ids: [id] } : rest),
+    async execute(_id: string, params: any) { return answer(params); },
+  });
+  pi.registerTool({ name: "no_parameters", async execute(_id: string, params: any) { return answer(params); } });
+  pi.registerTool({
+    name: "fails",
+    parameters: { type: "object", properties: {} },
+    async execute() { return { content: [{ type: "text", text: "failed" }, { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" }], details: {}, isError: true }; },
+  });
+  pi.registerTool({ name: "succeeds", parameters: { type: "object", properties: {} }, async execute(_id: string, params: any) { return answer(params, { isError: false }); } });
+}
+`);
+  fs.writeFileSync(path.join(cwd, ".pi", "extensions", "enum.ts"), `
+import { StringEnum } from "@earendil-works/pi-ai";
+export default function (pi: any) {
+  pi.registerTool({ name: "enum", parameters: { type: "object", properties: { mode: StringEnum(["a", "b"]) } }, async execute(_id: string, params: any) { return { content: [{ type: "text", text: params.mode }] }; } });
+}
+`);
+  const calls = [
+    ["strict", { count: "5" }],
+    ["strict", { ids: "a", count: "5" }],
+    ["strict", { ids: ["a"], count: "many" }],
+    ["prepared", { id: "a", count: 5 }],
+    ["prepared", { count: 5 }],
+    ["no_parameters", { v: "1" }],
+    ["fails", {}],
+    ["succeeds", {}],
+    ["ls", { path: ".pi", limit: "1" }],
+    ["ls", { path: { a: 1 } }],
+    ["enum", { mode: "a" }],
+  ];
+  const config = writeMcpConfig(["strict", "prepared", "no_parameters", "fails", "succeeds", "ls", "enum"], cwd);
+  const server = JSON.parse(fs.readFileSync(config.path, "utf8")).mcpServers.pi;
+  const ask = (env: Record<string, string> = {}) => {
+    const run = spawnSync(server.command, server.args, {
+      cwd,
+      env: { ...process.env, ...server.env, ...env },
+      input: calls.map(([name, args], id) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }) + "\n").join(""),
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    const answers = run.stdout.trim().split("\n").map((line) => JSON.parse(line));
+    return { stderr: run.stderr, returns: (id: number, text: string, isError = false) => {
+      const answer = answers.find((a) => a.id === id);
+      return answer?.result?.content.length === 1 && answer.result.content[0].text.startsWith(text) && answer.result.isError === isError;
+    } };
+  };
+  const { returns } = ask();
+  assert(returns(0, 'ERROR: Validation failed for tool "strict":\n  - ids:', true), "a missing field is refused");
+  assert(returns(1, '{"ids":["a"],"count":5}'), "values are converted to the schema");
+  assert(returns(2, 'ERROR: Validation failed for tool "strict":\n  - count:', true), "a wrong value is refused");
+  assert(returns(3, '{"count":5,"ids":["a"]}'), "prepareArguments runs before the check");
+  assert(returns(4, 'ERROR: Validation failed for tool "prepared":', true), "prepared arguments are checked");
+  assert(returns(5, '{"v":"1"}'), "a tool without parameters runs");
+  assert(returns(6, "failed\n[image/png image]", true), "a result with isError: true is an error with only the text");
+  assert(returns(7, "{}"), "a result with isError: false is a success");
+  assert(returns(8, "extensions/"), "the built-in ls gets converted arguments");
+  assert(returns(9, 'ERROR: Validation failed for tool "ls":', true), "the built-in ls refuses wrong arguments");
+  assert(returns(10, "a"), "an extension can import @earendil-works/pi-ai");
+
+  const withoutPi = ask({ PATH: "/nowhere", PIPELINER_PI_SDK: "" });
+  config.cleanup();
+  assert(withoutPi.returns(8, "extensions/") && withoutPi.stderr.includes("Tool arguments are not checked"), "without pi, ls still works and a warning is printed");
+}
+
 section("the server stops when its stdin closes, also while an extension has a running timer");
 {
   const cwd = path.join(dir, "timer");

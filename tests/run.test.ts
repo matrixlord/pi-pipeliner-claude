@@ -6,7 +6,7 @@ import { assert, section, finish } from "./harness.ts";
 import { processTree } from "../process-tree.ts";
 import { runClaude } from "../run.ts";
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dirname;
 process.env.PIPELINER_CLAUDE_BIN = path.join(here, "fake-claude.mjs");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-run-"));
 const argsLog = path.join(dir, "args.log");
