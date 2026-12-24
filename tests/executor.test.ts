@@ -258,7 +258,7 @@ section("execute: validator re-prompts the same session with --resume");
   assert(r.tokenInput === 226 && r.tokenOutput === 14, "usage accumulated across the re-prompt");
   assert(r.costUsd === 0.5, "cost of each run counted once although Claude reports the session total");
   const sid = calls[0].argv[calls[0].argv.indexOf("--session-id") + 1];
-  assert(recorded.length === 2 && recorded.every((u) => JSON.stringify(u) === JSON.stringify({ session: sid, model: "claude-sonnet-5-5", input: 3, cacheRead: 100, cacheWrite5m: 4, cacheWrite1h: 6, output: 7 })), "both runs recorded under the same session");
+  assert(recorded.length === 2 && recorded.every((u) => JSON.stringify(u) === JSON.stringify({ session: sid, model: "claude-sonnet-5-5", input: 3, cacheRead: 100, cacheWrite5m: 4, cacheWrite1h: 6, output: 7, cost: { total: 0.25 } })), "both runs recorded under the same session, each with its own cost");
 
   resetState();
   process.env.FAKE_MODE = "never-valid";

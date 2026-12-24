@@ -53,10 +53,11 @@ section("shim pi: registerTool is captured, other pi.* calls are ignored with a 
   assert(warnings.length === 2 && warnings[0].includes("pi.on()") && warnings[1].includes("pi.registerCommand()"), "each unsupported pi.* method warns once");
 }
 
-section("tool context: only cwd is real, model and session are empty");
+section("tool context: cwd, trust and signal are real, model and session are empty");
 {
-  const ctx: any = createToolContext("/work");
+  const ctx: any = createToolContext("/work", true);
   assert(ctx.cwd === "/work" && ctx.hasUI === false, "cwd and hasUI provided");
+  assert(ctx.mode === "print" && ctx.signal === undefined && ctx.isProjectTrusted() === true, "mode, signal and project trust provided");
   assert(ctx.ui.notify("x") === undefined && ctx.ui.setStatus("a", "b") === undefined, "ui calls are no-ops");
   assert(ctx.model === undefined && ctx.thinkingLevel === undefined, "no model and no thinking level");
   assert(ctx.sessionManager.getSessionId() === "" && ctx.sessionManager.getSessionFile() === undefined, "empty session id and no session file");

@@ -28,6 +28,7 @@ function removeConfigDir(dir: string): void {
   liveConfigDirs.delete(dir);
 }
 
+// Not session_shutdown: pi also sends it on /new, /resume, /fork and /reload, and pipelines keep running then
 process.on("exit", () => {
   for (const dir of liveConfigDirs) {
     try { removeConfigDir(dir); } catch {}

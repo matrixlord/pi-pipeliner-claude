@@ -6,14 +6,14 @@ const INDEX_CANDIDATES = ["index.ts", "index.js", "index.mjs"];
 const FILE_EXTENSIONS = [".ts", ".js", ".mjs"];
 
 export function isPipelinerPlugin(name: string): boolean {
-  return name === "pipeliner" || name.startsWith("pipeliner-");
+  return /^(pi-)?pipeliner(-|$)/.test(name);
 }
 
-export function extensionDirs(cwd: string, home: string): string[] {
+export function extensionDirs(cwd: string, home: string, configDir = ".pi", agentDir = path.join(home, configDir, "agent")): string[] {
   return [
-    path.join(cwd, ".pi", "extensions"),
-    path.join(home, ".pi", "agent", "extensions"),
-    path.join(home, ".pi", "extensions"),
+    path.join(cwd, configDir, "extensions"),
+    path.join(agentDir, "extensions"),
+    path.join(home, configDir, "extensions"),
   ];
 }
 
@@ -59,10 +59,9 @@ export function discoverExtensionEntries(dirs: string[]): string[] {
 }
 
 export function selectEntries(folderEntries: string[], piExtensions: PiExtension[]): string[] {
-  const inFolders = new Set(folderEntries.map(realPath));
   const known = new Set(piExtensions.map((e) => realPath(e.path)));
   return [
-    ...piExtensions.filter((e) => e.enabled && (e.fromPackage || inFolders.has(realPath(e.path)))).map((e) => e.path),
+    ...piExtensions.filter((e) => e.enabled).map((e) => e.path),
     ...folderEntries.filter((entry) => !known.has(realPath(entry))),
   ];
 }

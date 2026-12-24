@@ -6,6 +6,7 @@ export interface ModelRequest {
   cacheWrite1h: number;
   output: number;
   longPrompt?: number;
+  cost?: { total: number };
 }
 
 export interface RunUsage {
@@ -51,7 +52,11 @@ export class RunUsageCollector {
 
   finish(modelUsage: Record<string, any> | undefined): RunUsage {
     this.close();
-    for (const [key, reported] of Object.entries(modelUsage ?? {})) this.addUnstreamed(reported.canonicalModel ?? key, reported);
+    for (const [key, reported] of Object.entries(modelUsage ?? {})) {
+      const model = reported.canonicalModel ?? key;
+      this.addUnstreamed(model, reported);
+      this.addCost(model, reported.costUSD);
+    }
     return this.usage;
   }
 
@@ -61,6 +66,11 @@ export class RunUsageCollector {
     this.open = undefined;
     this.usage.requests.push(toRequest(model, start, final));
     if (!final) this.usage.incomplete.push({ model, reason: "request ended without final token counts" });
+  }
+
+  private addCost(model: string, costUsd: number | undefined): void {
+    const last = this.usage.requests.findLast((request) => isModel(request.model, model));
+    if (last && costUsd) last.cost = { total: (last.cost?.total ?? 0) + costUsd };
   }
 
   private addUnstreamed(model: string, reported: any): void {

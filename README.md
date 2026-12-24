@@ -13,7 +13,7 @@ pi install npm:pi-pipeliner-claude
 Or from GitHub:
 
 ```bash
-git clone https://github.com/matrixlord/pi-pipeliner-claude ~/.pi/extensions/pipeliner-claude
+git clone https://github.com/matrixlord/pi-pipeliner-claude ~/.pi/agent/extensions/pipeliner-claude
 ```
 
 To install it for one project only, run `pi install -l npm:pi-pipeliner-claude` in the project, or clone it to `.pi/extensions/pipeliner-claude` there.
@@ -90,18 +90,19 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 - An unknown tool is an error before the run. So is a failure to list the tools of your extensions, except for a step with an empty `tools`
 - Claude cannot use your other MCP servers or slash commands in these steps
 - With `read` or `bash`, Claude also gets the list of your pi skills
-- pi extension tools are found in the project's `.pi/extensions`, `~/.pi/agent/extensions` and `~/.pi/extensions`: single files, or folders with an `index.ts`, `index.js` or `index.mjs`
-- They are also found in packages installed with `pi install`, for all projects or for one. When you run pi in your home folder, its project packages count only if the trust is saved (`/trust`) or `defaultProjectTrust` is `always`
-- Extensions that you disabled in pi are left out, and so are Pipeliner and its plugins (`pipeliner-*`, `pi-pipeliner-*`). Extensions from `pi -e` or from `extensions` in pi's settings are not found
+- pi extension tools are found where pi finds extensions: in the project's `.pi/extensions` and the `extensions` of pi's agent folder, normally `~/.pi/agent` (single files, folders with an `index.ts` or `index.js`, or with a `package.json` that names the files in `pi.extensions`), and in `extensions` in pi's settings. Unlike in pi, also in `~/.pi/extensions` (single files or folders with an index file) and as `.mjs` files
+- They are also found in packages installed with `pi install`, for all projects or for one. When you run pi in your home folder, its project packages and project settings count only if the trust is saved (`/trust`) or `defaultProjectTrust` is `always`
+- Extensions that you disabled in pi are left out, and so are Pipeliner and its plugins (`pipeliner-*`, `pi-pipeliner-*`). Extensions from `pi -e` are not found
 - When several extensions register the same name, the one that pi uses counts. Those that pi does not load itself, for example from `~/.pi/extensions`, come last
-- An extension must also load in plain Node.js, or it is left out: its new tools are reported as unknown, and instead of a tool that it replaces Claude gets its own, without a message. The packages that pi provides, for example `typebox`, are found. Imports of its own files need the file extension (`./helper.ts`), imports of types need `type` (`import type { ExtensionAPI }`), and `enum` is not supported
+- Extensions are loaded with pi's own loader. One that fails to load is left out: its new tools are reported as unknown, and instead of a tool that it replaces Claude gets its own, without a message
 - An extension may print with `console.log` or `process.stdout.write`. A program that it starts must not print to the inherited stdout (`stdio: "inherit"`), or the step can fail
 - Tools that an extension registers inside an event handler, for example `session_start`, are not found. The same goes for tools registered after a call to `pi.events`
-- After you add or replace a tool, or change your packages, restart pi
-- Only the tools of a pi extension work. Its event hooks do not apply to Claude, for example one that blocks commands
-- As in pi, arguments go through the tool's `prepareArguments`, are converted to its `parameters` (`"5"` to `5`) and are refused with an error when they do not match. If the pi package is not found, they are not converted or checked, and tools of installed packages are not found: set `PIPELINER_PI_SDK`
+- After you add or replace a tool, or change your packages, run `/reload`
+- Only the tools of a pi extension work. Its event hooks do not apply to Claude, for example one that blocks commands. The exception is `session_shutdown`: it runs when Claude stops the tools, for the extensions whose tools Claude called. Claude Code can cut it off after about half a second
+- As in pi, `ls` returns at most 500 entries or 50KB and tells Claude when entries are missing. Claude can change the number of entries with `limit`
+- As in pi, arguments go through the tool's `prepareArguments`, are converted to its `parameters` (`"5"` to `5`) and are refused with an error when they do not match. If the pi package is not found, they are not converted or checked, extensions from installed packages, settings and a `package.json` are not found, and those that plain Node.js cannot load are left out: set `PIPELINER_PI_SDK`
 - Claude sees the PNG, JPEG, GIF and WebP images that a tool returns. When the tool reports an error, Claude gets only the text
-- A tool gets only the working folder from pi. The model, the thinking level, the session id and the session file are empty. Reading anything else, for example the messages of the pi session, fails with an error. Commands run through pi and questions or messages to the user do nothing and return no result, so a tool that needs the result can fail
+- A tool gets the working folder and the project trust from pi; in your home folder, only a saved trust or `defaultProjectTrust` `always` counts. `ctx.mode` is `print`, `ctx.hasUI` is `false` and `ctx.signal` is never aborted. The model, the thinking level, the session id and the session file are empty. Reading anything else, for example the messages of the pi session, fails with an error. Commands run through pi and questions or messages to the user do nothing and return no result, so a tool that needs the result can fail
 
 ### Loop summary
 

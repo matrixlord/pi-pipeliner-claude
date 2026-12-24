@@ -180,7 +180,8 @@ export default function (pi: any) {
     { content: [text("before"), image, other, text("after")] },
     { content: [text("a"), text("b"), other] },
     { content: [] },
-    { content: [text("failed"), image], details: { error: "failed" } },
+    { content: [text("failed"), image], isError: true },
+    { content: [text("partial"), image], details: { error: "one file skipped", blocked: true } },
   ];
   const config = writeMcpConfig(["shot"], cwd);
   const server = JSON.parse(fs.readFileSync(config.path, "utf8")).mcpServers.pi;
@@ -200,6 +201,7 @@ export default function (pi: any) {
   assert(returns(2, [text(`a\nb\n${JSON.stringify(other)}`)]), "a result without images is one text");
   assert(returns(3, [text("")]), "an empty result is an empty text");
   assert(returns(4, [text("failed\n[image/png image]")], true), "an error is one text that names the image without its data");
+  assert(returns(5, [text("partial"), image]), "error and blocked in details do not make a result an error");
 }
 
 section("tool arguments are prepared, converted and checked as in pi; isError marks a failure");

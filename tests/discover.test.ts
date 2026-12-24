@@ -23,7 +23,7 @@ write(path.join(dirB, "shared", "index.mjs"), toolExt("shared_tool", "from-b"));
 
 section("isPipelinerPlugin");
 {
-  assert(isPipelinerPlugin("pipeliner") && isPipelinerPlugin("pipeliner-claude") && !isPipelinerPlugin("search_docs"), "pipeliner and pipeliner-* are excluded, others are not");
+  assert(isPipelinerPlugin("pipeliner") && isPipelinerPlugin("pipeliner-claude") && isPipelinerPlugin("pi-pipeliner-claude") && !isPipelinerPlugin("search_docs") && !isPipelinerPlugin("pipeliners"), "pipeliner, pipeliner-* and pi-pipeliner-* are excluded, others are not");
 }
 
 section("discoverExtensionEntries");
@@ -41,7 +41,7 @@ section("loadPiTools: the first extension that registers a name wins; broken ext
   assert(tools.has("ls"), "built-in ls tool present");
   assert(tools.has("alpha_tool") && tools.has("single_tool"), "extension tools loaded");
   assert(!tools.has("must_not_load") && !tools.has("must_not_load_either"), "pipeliner plugins not loaded as pi tools");
-  const shared = toBridgeTool(tools.get("shared_tool")!, "/work");
+  const shared = toBridgeTool(tools.get("shared_tool")!, "/work", true);
   assert((await shared.run({})).text === "from-a:/work", "first directory wins and the tool runs with ctx.cwd");
   assert(warnings.some((w) => w.includes("broken")), "broken extension reported");
   assert(!warnings.some((w) => w.includes("nofn")), "extension without a default function is ignored silently");
@@ -52,16 +52,16 @@ section("loadPiTools: within one extension the last registration wins");
   const twice = path.join(root, "twice.mjs");
   write(twice, `${toolExt("again", "one").replace("export default function", "function one")}\n${toolExt("again", "two").replace("export default function", "function two")}\nexport default (pi) => { one(pi); two(pi); };`);
   const tools = await loadPiTools([twice], () => {});
-  assert((await toBridgeTool(tools.get("again")!, "/work").run({})).text === "two:/work", "the second registration replaces the first");
+  assert((await toBridgeTool(tools.get("again")!, "/work", true).run({})).text === "two:/work", "the second registration replaces the first");
 }
 
 section("selectEntries: pi's order first, then the folder entries pi does not list");
 {
-  const pi = (file: string, fromPackage = false, enabled = true) => ({ path: file, fromPackage, enabled });
+  const pi = (file: string, enabled = true) => ({ path: file, enabled });
   const entries = selectEntries(["/p/a.ts", "/p/b.ts", "/p/off.ts", "/h/x.ts", "/h/pkg/index.ts"], [
-    pi("/p/b.ts"), pi("/p/a.ts"), pi("/p/off.ts", false, false), pi("/settings/entry.ts"), pi("/h/pkg/index.ts", true), pi("/n/off.ts", true, false), pi("/n/on.ts", true),
+    pi("/p/b.ts"), pi("/p/a.ts"), pi("/p/off.ts", false), pi("/settings/entry.ts"), pi("/h/pkg/index.ts"), pi("/n/off.ts", false), pi("/n/on.ts"),
   ]);
-  assert(entries.join() === "/p/b.ts,/p/a.ts,/h/pkg/index.ts,/n/on.ts,/h/x.ts", `ordered, disabled ones left out, nothing twice (got ${entries.join()})`);
+  assert(entries.join() === "/p/b.ts,/p/a.ts,/settings/entry.ts,/h/pkg/index.ts,/n/on.ts,/h/x.ts", `ordered, disabled ones left out, nothing twice (got ${entries.join()})`);
 }
 
 section("built-in ls tool");
@@ -70,13 +70,36 @@ section("built-in ls tool");
   write(path.join(root, "lsdir", "A.txt"), "x");
   write(path.join(root, "lsdir", "sub", "f"), "x");
   const tools = await loadPiTools([], () => {});
-  const ls = toBridgeTool(tools.get("ls")!, root);
+  const ls = toBridgeTool(tools.get("ls")!, root, true);
   const out = await ls.run({ path: "lsdir" });
   assert(out.text === "A.txt\nb.txt\nsub/" && !out.isError, "lists entries case-insensitively sorted, directories suffixed with /");
   const limited = await ls.run({ path: "lsdir", limit: 1 });
-  assert(limited.text === "A.txt", "limit honoured");
+  assert(limited.text === "A.txt\n\n[Showing 1 of 3 entries. 1 entries limit reached. Use limit=2 for more]", "limit honoured, and Claude is told");
+  assert((await ls.run({ path: "lsdir", limit: 3 })).text === out.text, "no notice when nothing is missing");
   const missing = await ls.run({ path: "nope" });
   assert(missing.isError === true && missing.text.startsWith("error:"), "missing directory is reported as an error");
+
+  const fill = (name: string, count: number, suffix = "") => {
+    fs.mkdirSync(path.join(root, name));
+    for (let i = 0; i < count; i++) fs.writeFileSync(path.join(root, name, String(i).padStart(4, "0") + suffix), "");
+  };
+  const list = async (params: any) => {
+    const [names, notice] = (await ls.run(params)).text.split("\n\n");
+    return { count: names.split("\n").length, bytes: Buffer.byteLength(names), notice };
+  };
+  fill("exact", 500);
+  const exact = await list({ path: "exact" });
+  assert(exact.count === 500 && exact.notice === undefined, "500 entries are complete");
+  fill("many", 501);
+  for (const limit of [undefined, 0, -1, 0.5]) {
+    const many = await list({ path: "many", limit });
+    assert(many.count === 500 && many.notice === "[Showing 500 of 501 entries. 500 entries limit reached. Use limit=1000 for more]", `limit ${limit}: at most 500 entries (got ${many.count}, ${many.notice})`);
+  }
+  assert((await list({ path: "many", limit: 1000 })).count === 501, "a higher limit gives the rest");
+  fill("long", 400, "€".repeat(80));
+  const long = await list({ path: "long" });
+  assert(long.count === 208 && long.bytes <= 50 * 1024 && long.notice === "[Showing 208 of 400 entries. 50KB limit reached]", `at most 50KB, counted in bytes (got ${long.count}, ${long.bytes}, ${long.notice})`);
+  assert(ls.description.includes("500 entries or 50KB"), "the description names the limits");
 }
 
 fs.rmSync(root, { recursive: true, force: true });

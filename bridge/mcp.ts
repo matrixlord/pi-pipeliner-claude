@@ -51,7 +51,11 @@ export function createMcpHandler(tools: Map<string, BridgeTool>) {
   };
 }
 
-export function serveStdio(handler: (message: any) => Promise<any | null>, write: (text: string, done?: () => void) => void): void {
+export function serveStdio(
+  handler: (message: any) => Promise<any | null>,
+  write: (text: string, done?: () => void) => void,
+  shutdown: () => Promise<void>,
+): void {
   let buffer = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (chunk: string) => {
@@ -72,5 +76,14 @@ export function serveStdio(handler: (message: any) => Promise<any | null>, write
       });
     }
   });
-  process.stdin.on("end", () => write("", () => process.exit(0)));
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    await shutdown();
+    write("", () => process.exit(0));
+  };
+  process.stdin.on("end", stop);
+  // Not once: at the step timeout SIGTERM can come twice, from run.ts and from Claude Code, and without a listener the second one ends the bridge
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, stop);
 }

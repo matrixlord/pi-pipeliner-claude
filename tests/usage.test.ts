@@ -57,6 +57,23 @@ section("RunUsageCollector: similar model names stay apart");
   assert(u.requests.length === 2 && u.requests[1].model === "claude-opus-5", "claude-opus-5 is not taken for claude-opus-5-5");
 }
 
+section("RunUsageCollector: Claude's cost per model");
+{
+  const c = new RunUsageCollector();
+  for (const model of ["claude-opus-5-5-20261001", "claude-haiku-5-5", "claude-opus-5-5-20261001"]) {
+    c.started(model, start());
+    c.updated({ output_tokens: 40 });
+  }
+  const u = c.finish({
+    "claude-opus-5-5": reported({ inputTokens: 4, cacheReadInputTokens: 10, cacheCreationInputTokens: 20, cacheCreationEphemeral1hInputTokens: 12, costUSD: 0.5 }),
+    "claude-opus-5-5[1m]": reported({ canonicalModel: "claude-opus-5-5", costUSD: 0.25 }),
+    "claude-haiku-5-5": reported({ outputTokens: 40, costUSD: 0.125 }),
+    "claude-sonnet-5-5": reported({ costUSD: 1 }),
+    "claude-opus-5": { costUSD: 2 },
+  });
+  assert(JSON.stringify(u.requests.map((r) => [r.model, r.cost?.total])) === JSON.stringify([["claude-opus-5-5-20261001", undefined], ["claude-haiku-5-5", 0.125], ["claude-opus-5-5-20261001", 0.75], ["claude-sonnet-5-5", 1]]), `counted once, on the last request of the model (got ${JSON.stringify(u.requests.map((r) => [r.model, r.cost?.total]))})`);
+}
+
 section("RunUsageCollector: interrupted request");
 {
   const c = new RunUsageCollector();

@@ -32,16 +32,15 @@ write(path.join(root, "bin", "npm"), `#!/bin/sh\necho "$* offline=$npm_config_of
 fs.chmodSync(path.join(root, "bin", "npm"), 0o755);
 
 const command = (options: { cwd?: string; env?: Record<string, string> }) => {
-  const env: Record<string, string | undefined> = { ...process.env, PATH: `${path.join(root, "bin")}${path.delimiter}${process.env.PATH}`, HOME: home, PIPELINER_BRIDGE_CWD: options.cwd ?? cwd, ...options.env };
-  delete env.PI_CODING_AGENT_DIR;
+  const env: Record<string, string | undefined> = { ...process.env, PATH: `${path.join(root, "bin")}${path.delimiter}${process.env.PATH}`, HOME: home, PIPELINER_BRIDGE_CWD: options.cwd ?? cwd, PI_CODING_AGENT_DIR: undefined, ...options.env };
   return { args: ["--import", path.join(bridge, "register.mjs"), path.join(bridge, "server.ts")], spawn: { cwd: options.cwd ?? cwd, env, timeout: 30_000 } };
 };
-const list = (options: { cwd?: string } = {}): string => {
+const list = (options: { cwd?: string; env?: Record<string, string> } = {}): string => {
   const { args, spawn: how } = command(options);
   return JSON.parse(spawnSync(process.execPath, [...args, "--list"], { ...how, encoding: "utf8" }).stdout).filter((name: string) => name !== "ls").sort().join();
 };
-const call = async (name: string, args: object = {}): Promise<string> => {
-  const server = command({ env: { PIPELINER_BRIDGE_TOOLS: name } });
+const call = async (name: string, args: object = {}, folder = cwd): Promise<string> => {
+  const server = command({ cwd: folder, env: { PIPELINER_BRIDGE_TOOLS: name } });
   const proc = spawn(process.execPath, server.args, { ...server.spawn, stdio: ["pipe", "pipe", "ignore"] });
   proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) + "\n");
   let out = "";
@@ -113,21 +112,60 @@ section("a missing package is not installed and nothing uses the network");
   fs.rmSync(npmLog, { force: true });
 }
 
+section("extensions from a package.json in pi's folders and from settings");
+{
+  const manifest = (dir: string, name: string) => addPackage(dir, { "src/index.ts": tool(name) }, { extensions: ["./src/index.ts"] });
+  manifest(path.join(agent, "extensions", "user-manifest"), "user_manifest");
+  manifest(path.join(cwd, ".pi", "extensions", "project-manifest"), "project_manifest");
+  manifest(path.join(agent, "extensions", "off-manifest"), "off_manifest");
+  manifest(path.join(agent, "extensions", "pi-pipeliner-x"), "skip1");
+  addPackage(path.join(agent, "extensions", "clone"), { "index.ts": tool("skip2") }, undefined, "pi-pipeliner-x");
+  write(path.join(home, ".pi", "extensions", "pi-pipeliner-x", "index.ts"), tool("skip3"));
+  const listed = path.join(root, "pipeliner", "listed");
+  write(path.join(listed, "file.ts"), tool("settings_file"));
+  write(path.join(listed, "off.ts"), tool("settings_off"));
+  manifest(path.join(listed, "folder", "a"), "settings_folder");
+  write(path.join(listed, "folder", "pipeliner-x", "index.ts"), tool("skip4"));
+  write(path.join(listed, "project.ts"), tool("settings_project"));
+  settings(
+    { extensions: [path.join(listed, "file.ts"), path.join(listed, "off.ts"), path.join(listed, "folder"), `-${path.join(listed, "off.ts")}`, "-extensions/off-manifest/src/index.ts"] },
+    { extensions: [path.join(listed, "project.ts")] },
+  );
+  const names = list();
+  assert(names === "project_manifest,settings_file,settings_folder,settings_project,user_manifest", `found, without disabled ones and Pipeliner plugins (got ${names})`);
+  for (const dir of [path.join(agent, "extensions"), path.join(cwd, ".pi", "extensions"), path.join(home, ".pi", "extensions")]) fs.rmSync(dir, { recursive: true });
+}
+
+section("a changed agent folder");
+{
+  settings({});
+  const moved = path.join(root, "agent2");
+  write(path.join(agent, "extensions", "a.ts"), tool("default_agent"));
+  write(path.join(moved, "extensions", "a.mjs"), tool("moved_agent").replace("pi: any", "pi"));
+  const names = list({ env: { PI_CODING_AGENT_DIR: moved } });
+  assert(names === "moved_agent", `only its extensions are found (got ${names})`);
+  fs.rmSync(path.join(agent, "extensions"), { recursive: true });
+}
+
 section("in the home folder, project packages need pi's trust");
 {
   write(path.join(root, "home.ts"), tool("home_project"));
+  write(path.join(home, ".pi", "extensions", "context.ts"), tool("context").replace("execute()", "execute(_id: string, _params: any, signal: any, _onUpdate: any, ctx: any)").replace('"context" }]', "[ctx.mode, ctx.signal === signal, ctx.isProjectTrusted()].join() }]"));
+  const context = async () => [await call("context", {}, home), await call("context")].join(" ");
   fs.rmSync(path.join(cwd, ".pi", "settings.json"));
   write(path.join(agent, "settings.json"), {});
   write(path.join(home, ".pi", "settings.json"), { packages: [path.join(root, "home.ts")] });
-  const names = () => list({ cwd: home });
+  const names = () => list({ cwd: home }).replace(/^context,?/, "");
   assert(names() === "", `without a decision they are not loaded (got ${names()})`);
+  assert(await context() === "print,true,false print,true,true", `and a tool sees that, as well as that another project is trusted (got ${await context()})`);
   write(path.join(agent, "trust.json"), { [home]: true });
-  assert(names() === "home_project", "trusted: loaded");
+  assert(names() === "home_project" && (await context()).startsWith("print,true,true"), "trusted: loaded");
   write(path.join(agent, "trust.json"), { [home]: false });
   write(path.join(agent, "settings.json"), { defaultProjectTrust: "always" });
-  assert(names() === "", "not trusted: not loaded");
+  assert(names() === "" && (await context()).startsWith("print,true,false"), "not trusted: not loaded");
   fs.rmSync(path.join(agent, "trust.json"));
-  assert(names() === "home_project", "defaultProjectTrust always: loaded");
+  assert(names() === "home_project" && (await context()).startsWith("print,true,true"), "defaultProjectTrust always: loaded");
+  fs.rmSync(path.join(home, ".pi", "extensions"), { recursive: true });
   fs.rmSync(path.join(home, ".pi", "settings.json"));
 }
 
@@ -153,6 +191,37 @@ section("two extensions with the same tool name: the one that pi uses");
     fs.rmSync(file);
   }
   assert(order.join() === "project a,project b,user,project package,user package,home", `project, user, packages, ~/.pi/extensions (got ${order.join()})`);
+}
+
+section("extensions load as in pi");
+{
+  const extension = path.join(root, "linked", "as-in-pi");
+  write(path.join(extension, "helper.ts"), `export interface Opts { text: string }\nexport enum Mode { On = "on" }\nexport const state = { count: 0 };`);
+  write(path.join(extension, "index.ts"), `
+import { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { helper, Mode, Opts, state } from "./parts";
+class Answer { constructor(private opts: Opts) {} get text() { return this.opts.text; } }
+export default function (pi: ExtensionAPI) {
+  state.count++;
+  const execute = async () => ({ content: [{ type: "text", text: [new Answer({ text: helper() }).text, Mode.On, __dirname, state.count].join() }] });
+  for (const name of ["as_in_pi", "bash"]) pi.registerTool({ name, parameters: { type: "object", properties: {} }, execute } as any);
+}
+`);
+  write(path.join(extension, "parts", "index.ts"), `export * from "../helper";\nexport const helper = () => "helped";`);
+  write(path.join(cwd, ".pi", "extensions", "broken.ts"), `throw new Error("broken");`);
+  write(path.join(cwd, ".pi", "extensions", "common.js"), `module.exports = ${tool("common_js").replace("export default ", "").replace("pi: any", "pi")}`);
+  write(path.join(cwd, ".pi", "extensions", "module.mjs"), tool("module_mjs").replace("pi: any", "pi"));
+  fs.symlinkSync(path.join(extension, "index.ts"), path.join(cwd, ".pi", "extensions", "link.ts"));
+  const counter = path.join(root, "linked", "counter.ts");
+  write(counter, "export const counter = { count: 0 };");
+  for (const name of ["first", "second"]) write(path.join(cwd, ".pi", "extensions", `${name}.ts`), `import { counter } from ${JSON.stringify(counter)};\ncounter.count++;\n${tool(name).replace(`"${name}" }]`, "String(counter.count) }]")}`);
+  settings({});
+  assert(list() === "as_in_pi,bash,common_js,first,module_mjs,second", `TypeScript that plain Node.js refuses, CommonJS and .mjs; a broken one is skipped (got ${list()})`);
+  const expected = `helped,on,${extension},1`;
+  assert(await call("as_in_pi") === expected, `a linked extension runs with its own files (got ${await call("as_in_pi")})`);
+  assert(await call("bash") === expected, "so does the tool that it replaces");
+  assert(await call("first") === "1" && await call("second") === "1", "each extension gets its own copy of a shared file");
+  fs.rmSync(path.join(cwd, ".pi", "extensions"), { recursive: true });
 }
 
 section("packages that pi provides, and tools built with pi's own factories");
@@ -185,8 +254,10 @@ export default function (pi: ExtensionAPI) {
 }
 `);
   write(path.join(npm, "imports", "package.json"), { name: "imports", version: "1.0.0", type: "module" });
+  const ownCopy = (name: string) => `import * as typebox from "typebox";\n${tool(name).replace("pi: any", "pi").replace(`"${name}" }]`, 'typebox.mine ?? "pi typebox" }]')}`;
   addPackage(path.join(npm, "own-copy"), {
-    "extensions/a.ts": `import { mine } from "typebox";\n${tool("own_copy").replace('"own_copy" }]', "mine }]")}`,
+    "extensions/a.ts": ownCopy("own_copy_ts"),
+    "extensions/b.js": ownCopy("own_copy_js"),
     "node_modules/typebox/index.js": `export const mine = "own typebox";`,
     "node_modules/typebox/package.json": JSON.stringify({ name: "typebox", type: "module", exports: "./index.js" }),
   });
@@ -196,7 +267,8 @@ export default function (pi: ExtensionAPI) {
   assert((await call("bash", { command: "echo hi" })).trim() === "hi", `a bash built with createBashTool runs (got ${await call("bash", { command: "echo hi" })})`);
   assert(await call("bash", { command: "forbidden" }) === "ERROR: blocked", "and blocks");
   assert((await call("read", { path: "note.txt" })).includes("a note"), "a read built with createReadTool runs");
-  assert(await call("own_copy") === "own typebox", "a copy that the package installed itself is used");
+  assert(await call("own_copy_ts") === "pi typebox", "a .ts file gets pi's package, not the copy that its extension installed");
+  assert(await call("own_copy_js") === "own typebox", "a compiled file gets that copy");
 }
 
 fs.rmSync(root, { recursive: true, force: true });

@@ -68,6 +68,13 @@ registerHooks({
         return { shortCircuit: true, url: tsUrl.href };
       }
     }
+    // As in pi, .ts files get pi's packages even when the extension has its own copy. Compiled files keep theirs
+    if (/\.[cm]?ts$/.test(context.parentURL ?? "")) {
+      try {
+        const resolved = resolveFromPi(specifier, context, nextResolve);
+        if (resolved) return resolved;
+      } catch {}
+    }
     try {
       return nextResolve(specifier, context);
     } catch (err) {

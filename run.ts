@@ -25,6 +25,7 @@ const clip = (s: string) => (s.length > LOG_LIMIT ? s.slice(0, LOG_LIMIT) + "…
 
 const liveProcesses = new Set<ChildProcess>();
 
+// Not session_shutdown: pi also sends it on /new, /resume, /fork and /reload, and pipelines keep running then
 process.on("exit", () => {
   for (const proc of liveProcesses) {
     try { proc.kill(); } catch {}

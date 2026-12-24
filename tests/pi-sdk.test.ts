@@ -89,5 +89,44 @@ section("a program that is not pi");
   assert(!("PIPELINER_PI_SDK" in other.env), "PIPELINER_PI_SDK stays unset");
 }
 
+section("a pi without the loader files that the bridge uses");
+{
+  const ownCopy = (name: string) => `
+import * as typebox from "typebox";
+export default function (pi) { pi.registerTool({ name: ${JSON.stringify(name)} + "_" + typebox.owner, parameters: { type: "object", properties: {} }, async execute() {} }); }
+`;
+  const addTypebox = (modules: string, owner: string) => {
+    write(path.join(modules, "typebox", "package.json"), JSON.stringify({ name: "typebox", type: "module", exports: "./index.js" }));
+    write(path.join(modules, "typebox", "index.js"), `export const owner = ${JSON.stringify(owner)};`);
+  };
+  const extensions = path.join(cwd, ".pi", "extensions");
+  addTypebox(path.join(root, "npm", "lib", "node_modules"), "pi");
+  addTypebox(path.join(extensions, "node_modules"), "own");
+  write(path.join(extensions, "package.json"), JSON.stringify({ type: "module" }));
+  write(path.join(extensions, "a.ts"), ownCopy("ts"));
+  write(path.join(extensions, "b.js"), ownCopy("js"));
+  const { listed } = start(path.join(root, "other", "program.mjs"), npmBin);
+  assert(listed === "js_own,library,on_path,ts_pi", `extensions load, .ts files with pi's packages and compiled files with their own (got ${listed})`);
+}
+
+const plain = (name: string) => `export default function (pi) { pi.registerTool({ name: ${JSON.stringify(name)}, parameters: { type: "object", properties: {} }, async execute() {} }); }`;
+
+section("without pi, in the home folder");
+{
+  write(path.join(cwd, ".pi", "agent", "extensions", "agent.mjs"), plain("agent"));
+  const { listed } = start(path.join(root, "other", "program.mjs"), path.join(root, "nowhere"), { HOME: cwd });
+  assert(listed === "agent,js_own,ts_own", `the extensions that plain Node.js can load are found (got ${listed})`);
+}
+
+section("a pi with another config folder");
+{
+  const acme = addPi(path.join(root, "acme"), "acme");
+  fs.appendFileSync(path.join(acme, "dist", "index.js"), `export const CONFIG_DIR_NAME = ".acme";`);
+  write(path.join(cwd, ".acme", "extensions", "library.ts"), fs.readFileSync(path.join(cwd, ".pi", "extensions", "library.ts"), "utf8"));
+  for (const dir of [".acme", ".pi"]) write(path.join(root, dir, "extensions", "home.mjs"), plain(`home${dir}`));
+  const { listed } = start(running, npmBin, { PIPELINER_PI_SDK: acme });
+  assert(listed === "acme,home.acme,library", `only its extensions are found (got ${listed})`);
+}
+
 fs.rmSync(root, { recursive: true, force: true });
 finish();
