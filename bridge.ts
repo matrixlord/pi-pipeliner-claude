@@ -8,9 +8,20 @@ import { BRIDGE_SERVER_NAME } from "./tools.ts";
 const BRIDGE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "bridge");
 const REGISTER = pathToFileURL(path.join(BRIDGE_DIR, "register.mjs")).href;
 const SERVER = path.join(BRIDGE_DIR, "server.ts");
+const PI_SDK = process.env.PIPELINER_PI_SDK || runningPiDir();
 
 const listCache = new Map<string, string[]>();
 const liveConfigDirs = new Set<string>();
+
+function runningPiDir(): string | undefined {
+  try {
+    let dir = path.dirname(fs.realpathSync(process.argv[1]));
+    for (; dir !== path.dirname(dir); dir = path.dirname(dir)) {
+      if (path.basename(dir) === "pi-coding-agent" && fs.existsSync(path.join(dir, "dist", "index.js"))) return dir;
+    }
+  } catch {}
+  return undefined;
+}
 
 function removeConfigDir(dir: string): void {
   fs.rmSync(dir, { recursive: true, force: true });
@@ -28,7 +39,7 @@ export function listBridgeTools(cwd: string): string[] {
   if (cached) return cached;
   const stdout = execFileSync(process.execPath, ["--import", REGISTER, SERVER, "--list"], {
     cwd,
-    env: { ...process.env, PIPELINER_BRIDGE_CWD: cwd },
+    env: { ...process.env, PIPELINER_BRIDGE_CWD: cwd, PIPELINER_PI_SDK: PI_SDK },
     stdio: ["ignore", "pipe", "ignore"],
     timeout: 30_000,
   }).toString();
@@ -50,7 +61,7 @@ export function writeMcpConfig(bridgeTools: string[], cwd: string): { path: stri
       [BRIDGE_SERVER_NAME]: {
         command: process.execPath,
         args: ["--import", REGISTER, SERVER],
-        env: { PIPELINER_BRIDGE_CWD: cwd, PIPELINER_BRIDGE_TOOLS: bridgeTools.join(",") },
+        env: { PIPELINER_BRIDGE_CWD: cwd, PIPELINER_BRIDGE_TOOLS: bridgeTools.join(","), PIPELINER_PI_SDK: PI_SDK },
       },
     },
   };

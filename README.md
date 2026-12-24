@@ -119,7 +119,7 @@ A summary does not wait for the usage limit: after 3 failures the loop continues
 | `PIPELINER_CLAUDE_BIN` | Path of the `claude` command. Default `claude` |
 | `PIPELINER_CLAUDE_RETRY_WAIT_MS` | Wait between attempts, in milliseconds. Default `10000` |
 | `PIPELINER_CLAUDE_LIMIT_WAIT_MS` | Wait after the usage limit is reached, in milliseconds. Default `1800000` |
-| `PIPELINER_PI_SDK` | Folder of the pi package, if it is not found through `PATH` |
+| `PIPELINER_PI_SDK` | Folder of the pi package. Default: the pi that runs the pipeline, or else the `pi` in `PATH` |
 
 ## Run the tests
 
