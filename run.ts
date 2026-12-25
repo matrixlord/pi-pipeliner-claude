@@ -41,7 +41,17 @@ export function failureReason(result: RunResult, timeoutSeconds: number): string
   return (result.sawResult && result.output) || result.stderr || `claude exited with code ${result.exitCode} and produced no response`;
 }
 
-export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs: number, log?: (line: string) => void): Promise<RunResult> {
+export interface RunLog {
+  line(text: string, details?: Record<string, unknown>): void;
+  event(text: string, details: Record<string, unknown>): void;
+}
+
+// Pipeliner before 0.1.4 has no logEvent and ignores the details
+export function runLog(helpers: any): RunLog {
+  return { line: helpers.debugLog, event: (text, details) => helpers.logEvent?.(text, details) };
+}
+
+export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs: number, log?: RunLog): Promise<RunResult> {
   return new Promise((resolve) => {
     const proc = spawn(claudeBinary(), args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
     liveProcesses.add(proc);
@@ -61,10 +71,18 @@ export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs
         toolNames.set(event.id, event.name);
         text = "";
         unfinishedText = "";
-        log?.(`  [tool] → ${event.name}(${clip(JSON.stringify(event.input))})`);
+        const input = JSON.stringify(event.input);
+        log?.line(`  [tool] → ${event.name}(${clip(input)})`, { action: "tool.start", tool: event.name, tool_call_id: event.id, tool_input: input });
       } else if (event.kind === "tool_result") {
-        log?.(`  [tool] ← ${toolNames.get(event.id) ?? "unknown"}${event.isError ? " [error]" : ""} ${clip(JSON.stringify(event.content))}`);
+        const name = toolNames.get(event.id) ?? "unknown";
+        log?.line(`  [tool] ← ${name}${event.isError ? " [error]" : ""} ${clip(JSON.stringify(event.content))}`, {
+          action: "tool.end", level: event.isError ? "warn" : "info", outcome: event.isError ? "failure" : "success",
+          tool: name, tool_call_id: event.id, tool_output: event.content,
+        });
+      } else if (event.kind === "thinking") {
+        log?.event(event.text, { action: "model.thinking" });
       } else if (event.kind === "assistant_text") {
+        if (event.text.trim()) log?.event(event.text, { action: "model.message" });
         text += event.text;
         unfinishedText = "";
       } else if (event.kind === "text_delta") {
@@ -77,7 +95,7 @@ export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs
       } else if (event.kind === "result") {
         resultEvent = event;
         const u = event.usage ?? {};
-        log?.(`  [session] result: stopReason=${event.stopReason} turns=${event.numTurns} input=${totalInputTokens(u)} output=${u.output_tokens ?? 0} cost=${event.costUsd ?? "unknown"}${event.isError ? " error" : ""}`);
+        log?.line(`  [session] result: stopReason=${event.stopReason} turns=${event.numTurns} input=${totalInputTokens(u)} output=${u.output_tokens ?? 0} cost=${event.costUsd ?? "unknown"}${event.isError ? " error" : ""}`);
       }
     };
 

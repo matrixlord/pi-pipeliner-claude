@@ -74,6 +74,7 @@ if (mode === "error") { result("model exploded", true); process.exit(1); }
 if (mode === "flaky" && call === 1) { result(""); process.exit(0); }
 if (mode === "limited" && call <= 2) { result("You've hit your 5-hour limit · resets 3am (Europe/Athens)", true); process.exit(1); }
 
+emit({ type: "assistant", message: { content: [{ type: "thinking", thinking: "inner thoughts" }] } });
 emit({ type: "assistant", message: { content: [{ type: "text", text: "thinking out loud" }] } });
 emit({ type: "assistant", message: { content: [{ type: "tool_use", id: "tu1", name: "mcp__pi__ls", input: { path: "." } }] } });
 emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "tu1", content: "a.txt", is_error: false }] } });

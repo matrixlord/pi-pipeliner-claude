@@ -6,7 +6,9 @@ section("parseStreamLine: assistant tool_use and text");
   const toolUse = parseStreamLine(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: "/a" } }] } }));
   assert(toolUse.length === 1 && toolUse[0].kind === "tool_use" && (toolUse[0] as any).name === "Read", "tool_use block parsed");
   const text = parseStreamLine(JSON.stringify({ type: "assistant", message: { content: [{ type: "thinking", thinking: "x" }, { type: "text", text: "hello" }] } }));
-  assert(text.length === 1 && text[0].kind === "assistant_text" && (text[0] as any).text === "hello", "text block parsed, thinking ignored");
+  assert(text.length === 2 && text[0].kind === "thinking" && (text[0] as any).text === "x", "thinking block parsed");
+  assert(text[1].kind === "assistant_text" && (text[1] as any).text === "hello", "text block parsed");
+  assert(parseStreamLine(JSON.stringify({ type: "assistant", message: { content: [{ type: "thinking", thinking: "" }] } })).length === 0, "empty thinking block ignored");
 }
 
 section("parseStreamLine: tool_result");

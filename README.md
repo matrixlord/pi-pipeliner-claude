@@ -80,6 +80,7 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 - The step's output is Claude's final answer
 - If Claude is stopped by the timeout or crashes, the text it wrote after its last tool call becomes the output. Without such text, the attempt counts as failed
 - The pipeline stops when all attempts fail, when the validator rejects 10 answers, or when Claude fails while correcting a rejected answer. This also applies inside a loop
+- `/pipe --debug` logs Claude's tool calls. With Pipeliner 0.1.4 or later, the `.jsonl` file also has the full tool results, Claude's messages and summaries of its thinking
 - When Claude's usage limit is reached, the step waits 30 minutes and tries again. This does not count toward `retry`. While Claude is correcting a rejected answer, it does not wait: the step fails
 - The final report shows the model, effort, tokens and cost of a step that succeeded outside a loop. Failed attempts are not in these numbers, only in the token usage per model. A step that was stopped by its timeout or crashed shows 0
 

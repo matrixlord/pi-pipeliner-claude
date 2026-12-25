@@ -57,6 +57,9 @@ section("buildClaudeArgs");
   assert(resumed[resumed.indexOf("--resume") + 1] === "sid" && !resumed.includes("--session-id"), "resume uses --resume");
   assert(!resumed.includes("--model") && !resumed.includes("--effort") && !resumed.includes("--allowedTools") && !resumed.includes("--mcp-config") && !resumed.includes("--append-system-prompt"), "optional flags omitted");
   assert(resumed[resumed.indexOf("--tools") + 1] === "", "empty tool set passes an empty --tools value");
+  assert(!resumed.includes("--settings"), "no settings without thinkingSummaries");
+  const thinking = buildClaudeArgs({ sessionId: "sid", resume: false, builtinTools: [], allowedTools: [], thinkingSummaries: true });
+  assert(thinking[thinking.indexOf("--settings") + 1] === '{"showThinkingSummaries":true}', "thinkingSummaries turns on the setting");
   assert(EFFORT_LEVELS.join(",") === "low,medium,high,xhigh,max", "effort levels match claude --help");
 }
 

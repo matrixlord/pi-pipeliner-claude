@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { assert, section, finish } from "./harness.ts";
 import { processTree } from "../process-tree.ts";
-import { runClaude } from "../run.ts";
+import { runClaude, runLog } from "../run.ts";
 
 const here = import.meta.dirname;
 process.env.PIPELINER_CLAUDE_BIN = path.join(here, "fake-claude.mjs");
@@ -24,11 +24,22 @@ section("runClaude: successful run streams tool calls and returns the result tex
 {
   process.env.FAKE_MODE = "ok";
   const lines: string[] = [];
-  const r = await runClaude(["-p", "--x"], "the prompt", dir, 10_000, (l) => lines.push(l));
+  const structured: any[] = [];
+  const helpers = {
+    debugLog: (line: string, details?: any) => { lines.push(line); if (details) structured.push(details); },
+    logEvent: (message: string, details: any) => structured.push({ message, ...details }),
+  };
+  const r = await runClaude(["-p", "--x"], "the prompt", dir, 10_000, runLog(helpers));
   assert(r.output === "OK-1" && !r.isError && r.exitCode === 0 && r.sawResult, "output taken from the result event");
   assert(r.tokenInput === 113 && r.tokenOutput === 7 && r.costUsd === 0.25 && r.numTurns === 2, "usage, cost and turns captured");
   assert(lines.some((l) => l === `  [tool] → mcp__pi__ls({"path":"."})`), "tool call logged as '[tool] → name(args)'");
   assert(lines.some((l) => l === `  [tool] ← mcp__pi__ls "a.txt"`), "tool result logged as '[tool] ← name result'");
+  assert(structured.map((e) => e.action).join() === "model.thinking,model.message,tool.start,tool.end,model.message", `events in order (${structured.map((e) => e.action).join()})`);
+  assert(structured[0].message === "inner thoughts" && !lines.some((l) => l.includes("inner thoughts")), "thinking goes only to the events");
+  assert(structured[2].tool_input === `{"path":"."}` && structured[3].tool_output === "a.txt" && structured[3].outcome === "success" && structured[3].tool_call_id === "tu1", "tool events carry input, result and outcome");
+  const old: string[] = [];
+  await runClaude(["-p", "--x"], "p", dir, 10_000, runLog({ debugLog: (line: string) => old.push(line) }));
+  assert(old.length > 0 && old.join("\n") === lines.join("\n"), "a Pipeliner without logEvent gets the same lines");
   assert(lines.some((l) => l.startsWith("  [session] result:") && l.includes("input=113") && l.includes("output=7")), "session result line logged");
   const recorded = JSON.parse(fs.readFileSync(argsLog, "utf8").trim().split("\n")[0]);
   assert(recorded.stdin === "the prompt" && recorded.argv.join(" ") === "-p --x", "prompt goes to stdin, args passed through");

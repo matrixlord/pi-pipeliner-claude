@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { buildClaudeArgs, EFFORT_LEVELS } from "./args.ts";
 import { recordUsage } from "./usage.ts";
-import { DEFAULT_TIMEOUT_SECONDS, failureReason, runClaude } from "./run.ts";
+import { DEFAULT_TIMEOUT_SECONDS, failureReason, runClaude, runLog } from "./run.ts";
 
 const TIMEOUT_MS = DEFAULT_TIMEOUT_SECONDS * 1000;
 
@@ -27,8 +27,9 @@ export async function summarize(prompt: string, config: any, ctx: any) {
       effort: config.effort,
       builtinTools: [],
       allowedTools: [],
+      thinkingSummaries: ctx.isDebug,
     });
-    const result = await runClaude(args, message, process.cwd(), TIMEOUT_MS, log);
+    const result = await runClaude(args, message, process.cwd(), TIMEOUT_MS, ctx.isDebug ? runLog(ctx.helpers) : undefined);
     recordUsage(ctx.usage, sessionId, result.usage);
     if (!result.sawResult || !result.output || result.isError) throw new Error(failureReason(result, DEFAULT_TIMEOUT_SECONDS));
     return result.output;

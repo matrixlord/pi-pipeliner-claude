@@ -1,6 +1,7 @@
 export type StreamEvent =
   | { kind: "tool_use"; id: string; name: string; input: unknown }
   | { kind: "tool_result"; id: string; content: string; isError: boolean }
+  | { kind: "thinking"; text: string }
   | { kind: "assistant_text"; text: string; stopReason?: string; usage?: any }
   | { kind: "text_delta"; text: string }
   | { kind: "request_start"; model: string; usage: any }
@@ -41,6 +42,8 @@ export function parseStreamLine(line: string): StreamEvent[] {
     for (const block of data.message.content) {
       if (block.type === "tool_use") {
         events.push({ kind: "tool_use", id: block.id, name: block.name, input: block.input });
+      } else if (block.type === "thinking" && typeof block.thinking === "string" && block.thinking.trim()) {
+        events.push({ kind: "thinking", text: block.thinking });
       } else if (block.type === "text" && typeof block.text === "string") {
         events.push({ kind: "assistant_text", text: block.text, stopReason: data.message.stop_reason ?? undefined, usage: data.message.usage });
       }

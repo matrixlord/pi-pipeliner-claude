@@ -9,6 +9,7 @@ export interface ClaudeArgsInput {
   allowedTools: string[];
   mcpConfigPath?: string;
   appendSystemPrompt?: string;
+  thinkingSummaries?: boolean;
 }
 
 export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
@@ -28,5 +29,6 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
   if (input.allowedTools.length > 0) args.push("--allowedTools", input.allowedTools.join(","));
   if (input.mcpConfigPath) args.push("--mcp-config", input.mcpConfigPath);
   if (input.appendSystemPrompt) args.push("--append-system-prompt", input.appendSystemPrompt);
+  if (input.thinkingSummaries) args.push("--settings", JSON.stringify({ showThinkingSummaries: true }));
   return args;
 }

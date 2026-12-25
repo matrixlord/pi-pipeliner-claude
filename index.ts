@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import { buildClaudeArgs, EFFORT_LEVELS } from "./args.ts";
 import { listBridgeTools, writeMcpConfig } from "./bridge.ts";
 import { DEFAULT_TOOLS, mapTools } from "./tools.ts";
-import { DEFAULT_TIMEOUT_SECONDS, failureReason, runClaude, type RunResult } from "./run.ts";
+import { DEFAULT_TIMEOUT_SECONDS, failureReason, runClaude, runLog, type RunResult } from "./run.ts";
 import { recordUsage } from "./usage.ts";
 import { summarize, validateSummaryConfig } from "./summary.ts";
 
@@ -100,7 +100,7 @@ export const executor = {
 
   async execute(step: any, ctx: any) {
     const { helpers, isDebug, variables, basePath } = ctx;
-    const log = (line: string) => { if (isDebug) helpers.debugLog(line); };
+    const log = (line: string, details?: Record<string, unknown>) => { if (isDebug) helpers.debugLog(line, details); };
     const cwd = process.cwd();
 
     if (isDebug) {
@@ -161,11 +161,12 @@ export const executor = {
           allowedTools: mapped.allowed,
           mcpConfigPath: mcp?.path,
           appendSystemPrompt,
+          thinkingSummaries: isDebug,
         }),
         prompt,
         cwd,
         timeoutMs,
-        log,
+        isDebug ? runLog(helpers) : undefined,
       );
       recordUsage(ctx.usage, sessionId, result.usage);
       return result;
@@ -209,7 +210,7 @@ export const executor = {
           for (let vAttempt = 0; vAttempt < MAX_VALIDATOR_RETRIES; vAttempt++) {
             log(`  [validator] → ${step.validator} (attempt ${vAttempt + 1}/${MAX_VALIDATOR_RETRIES})`);
             const { exitCode, stdout } = await helpers.runValidatorScript(step.validator, result.output);
-            log(`  [validator] ← exit=${exitCode}: ${stdout || "(no output)"}`);
+            log(`  [validator] ← exit=${exitCode}: ${stdout || "(no output)"}`, { action: "validator.end", exit_code: exitCode, outcome: exitCode === 0 ? "success" : "failure" });
             if (exitCode === 0) {
               passed = true;
               break;
