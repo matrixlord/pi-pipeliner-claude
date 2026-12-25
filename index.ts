@@ -51,6 +51,10 @@ export const executor = {
         if (typeof tool !== "string" || !tool.trim()) return `${p}: each entry in tools must be a non-empty string`;
       }
     }
+    if ("skills" in step) {
+      const err = ctx.helpers.validateSkills(step.skills, step.id, ctx.loopId, "Claude step");
+      if (err) return err;
+    }
     if ("model" in step && (typeof step.model !== "string" || !step.model.trim())) {
       return `${p}: model must be a non-empty string`;
     }
@@ -106,6 +110,7 @@ export const executor = {
       log(`  model: ${step.model ?? "(claude default)"}`);
       log(`  effort: ${step.effort ?? "(claude default)"}`);
       log(`  tools: ${step.tools === undefined ? "(default pi tools)" : `[${step.tools.join(", ")}]`}`);
+      if (step.skills !== undefined) log(`  skills: [${step.skills.join(", ")}]`);
       if (step.inputEscapeCondition) log(`  input escape condition: "${step.inputEscapeCondition}"`);
     }
 
@@ -126,7 +131,7 @@ export const executor = {
     const { promptUsed, systemPrompt, userPrompt, variableResolutions, resolvedPath } = assembled;
     const tools: string[] = step.tools ?? DEFAULT_TOOLS;
     const mapped = mapTools(tools, tools.length > 0 ? listBridgeTools(cwd) : []);
-    const skills = tools.some((t) => t === "read" || t === "bash") ? await helpers.skillsPrompt(cwd) : "";
+    const skills = tools.some((t) => t === "read" || t === "bash") ? await helpers.skillsPrompt(cwd, step.skills) : "";
     const appendSystemPrompt = [systemPrompt, skills].filter((s) => s.length > 0).join("\n\n");
     const mcp = mapped.bridge.length > 0 ? writeMcpConfig(mapped.bridge, cwd) : undefined;
     const maxRetries = step.retry ?? DEFAULT_RETRIES;

@@ -19,6 +19,7 @@ process.env.FAKE_ARGS_LOG = argsLog;
 const helperValidate = {
   validateAppendOrPrepend: (v: any, id: string, field: string, loopId?: string, label = "Prompt step") =>
     typeof v === "string" || Array.isArray(v) ? (v.length === 0 ? `${label} "${id}": ${field} must be non-empty` : null) : `${label} "${id}": ${field} must be a string or array of strings`,
+  validateSkills: (v: any, id: string, _loopId?: string, label = "Prompt step") => (Array.isArray(v) ? null : `${label} "${id}": skills must be an array of strings`),
   validateVariableRefs: () => {},
   resolvePromptPath: (p: string) => path.join(dir, p),
   resolveScriptPath: (p: string) => path.join(dir, p),
@@ -28,7 +29,7 @@ const v = (step: any, loopId?: string) => executor.validate(step, { helpers: hel
 section("validate: accepts a minimal and a full step");
 {
   assert(v({ id: "a", type: "claude", path: "p.md" }) === null, "minimal step valid");
-  assert(v({ id: "a", type: "claude", path: "p.md", tools: ["read", "search_docs"], model: "opus", effort: "max", retry: 2, validator: "v.sh", timeout: 60, append: ["x"], prepend: "y" }) === null, "full step valid");
+  assert(v({ id: "a", type: "claude", path: "p.md", tools: ["read", "search_docs"], skills: ["^docs"], model: "opus", effort: "max", retry: 2, validator: "v.sh", timeout: 60, append: ["x"], prepend: "y" }) === null, "full step valid");
 }
 
 section("validate: rejects bad fields with the step label");
@@ -37,6 +38,7 @@ section("validate: rejects bad fields with the step label");
     [{ id: "a" }, "missing or invalid path", "missing path"],
     [{ id: "a", path: "p.md", tools: "read" }, "tools must be an array", "non-array tools"],
     [{ id: "a", path: "p.md", tools: [" "] }, "non-empty string", "blank tool entry"],
+    [{ id: "a", path: "p.md", skills: "docs" }, 'Claude step "a": skills must be an array', "non-array skills"],
     [{ id: "a", path: "p.md", model: " " }, "model must be a non-empty string", "blank model"],
     [{ id: "a", path: "p.md", effort: "huge" }, "effort must be one of", "bad effort"],
     [{ id: "a", path: "p.md", retry: 0 }, "retry must be a positive integer", "retry 0"],
@@ -72,7 +74,7 @@ section("resolve: files and tools are checked before the run");
 const logLines: string[] = [];
 const helpers = {
   debugLog: (l: string) => logLines.push(l),
-  skillsPrompt: async () => "SKILLS",
+  skillsPrompt: async (_cwd: string, patterns?: string[]) => (patterns ? patterns.join(" ") : "SKILLS"),
   assemblePrompt: (step: any, _b: string, vars: any) => {
     if (step.input && step.inputEscapeCondition && String(vars.in ?? "").includes(step.inputEscapeCondition)) {
       return { escaped: true, output: "", promptUsed: step.input, inputResolutions: [{ original: step.input, resolved: vars.in }] };
@@ -127,6 +129,15 @@ section("execute: skills appended only when the step can read files");
   await exec({ id: "s", path: "p.md", tools: ["grep"] });
   a = lastArgs();
   assert(a.argv[a.argv.indexOf("--append-system-prompt") + 1] === "ROLE", "no read or bash tool: no skills");
+  resetState();
+  await exec({ id: "s", path: "p.md", tools: ["read"], skills: ["^docs", "api$"] });
+  a = lastArgs();
+  assert(a.argv[a.argv.indexOf("--append-system-prompt") + 1] === "ROLE\n\n^docs api$", "skills field: its expressions select the skills");
+  assert(logLines.includes("  skills: [^docs, api$]"), "skills field in the debug log");
+  resetState();
+  await exec({ id: "s", path: "p.md", tools: ["read"], skills: [] });
+  a = lastArgs();
+  assert(a.argv[a.argv.indexOf("--append-system-prompt") + 1] === "ROLE", "empty skills list: no skills");
 }
 
 section("a pi extension that replaces a built-in tool");

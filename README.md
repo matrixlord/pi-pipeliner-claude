@@ -70,6 +70,7 @@ Set the `summary` of a [loop](https://github.com/matrixlord/pi-pipeliner#loop-su
 | `model` | no | `opus`, `sonnet`, `haiku` or a full model id, without the provider in front. Default: Claude Code's default |
 | `effort` | no | `low`, `medium`, `high`, `xhigh` or `max`. Default: Claude Code's default |
 | `tools` | no | The only tools Claude may use. Default: `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls`. Empty list: no tools |
+| `skills` | no | The only pi skills Claude is told about, as in a prompt step. Needs Pipeliner 0.1.3 or later. Default: all |
 | `retry` | no | Extra attempts when Claude returns an error or gives no answer, 10 seconds apart. At least `1`, default `3` |
 | `validator` | no | Script that checks the answer, up to 10 times, as in a prompt step |
 | `timeout` | no | Seconds before an attempt is stopped. If Claude does not end within 5 more seconds, it is killed. Each correction for the validator gets the same time again. Default `7200`. Values above `2147483`, about 25 days, count as `2147483` |
@@ -89,7 +90,7 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 - Claude uses these tools without asking you for permission. By default it can run commands and change files. To prevent that, set `tools` without `bash`, `write` and `edit`, as in the [quick start](#quick-start)
 - An unknown tool is an error before the run. So is a failure to list the tools of your extensions, except for a step with an empty `tools`
 - Claude cannot use your other MCP servers or slash commands in these steps
-- With `read` or `bash`, Claude also gets the list of your pi skills
+- With `read` or `bash`, Claude also gets the list of your pi skills, or of those that `skills` matches
 - pi extension tools are found where pi finds extensions: in the project's `.pi/extensions` and the `extensions` of pi's agent folder, normally `~/.pi/agent` (single files, folders with an `index.ts` or `index.js`, or with a `package.json` that names the files in `pi.extensions`), and in `extensions` in pi's settings. Unlike in pi, also in `~/.pi/extensions` (single files or folders with an index file) and as `.mjs` files
 - They are also found in packages installed with `pi install`, for all projects or for one. When you run pi in your home folder, its project packages and project settings count only if the trust is saved (`/trust`) or `defaultProjectTrust` is `always`
 - Extensions that you disabled in pi are left out, and so are Pipeliner and its plugins (`pipeliner-*`, `pi-pipeliner-*`). Extensions from `pi -e` are not found
