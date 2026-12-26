@@ -51,10 +51,11 @@ export function runLog(helpers: any): RunLog {
   return { line: helpers.debugLog, event: (text, details) => helpers.logEvent?.(text, details) };
 }
 
-export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs: number, log?: RunLog): Promise<RunResult> {
+export function runClaude(args: string[], prompt: string, cwd: string, timeoutMs: number, log?: RunLog, onStart?: (proc: ChildProcess) => void): Promise<RunResult> {
   return new Promise((resolve) => {
     const proc = spawn(claudeBinary(), args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
     liveProcesses.add(proc);
+    onStart?.(proc);
     const toolNames = new Map<string, string>();
     const requests = new RunUsageCollector();
     let buffer = "";

@@ -134,6 +134,9 @@ export const executor = {
     const skills = tools.some((t) => t === "read" || t === "bash") ? await helpers.skillsPrompt(cwd, step.skills) : "";
     const appendSystemPrompt = [systemPrompt, skills].filter((s) => s.length > 0).join("\n\n");
     const mcp = mapped.bridge.length > 0 ? writeMcpConfig(mapped.bridge, cwd) : undefined;
+    // Before killOnStop: the bridge must find it when Claude is gone
+    const stopBridge = () => mcp?.stop();
+    ctx.signal?.addEventListener("abort", stopBridge, { once: true });
     const maxRetries = step.retry ?? DEFAULT_RETRIES;
     const timeoutMs = Math.min(step.timeout ?? DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS) * 1000;
 
@@ -149,6 +152,11 @@ export const executor = {
       effort: step.effort,
       timestamp: Date.now(),
     });
+
+    const wait = async (ms: number) => {
+      await (helpers.pause?.(ms, ctx.signal) ?? new Promise<void>((r) => setTimeout(r, ms)));
+      ctx.signal?.throwIfAborted();
+    };
 
     const run = async (sessionId: string, resume: boolean, prompt: string): Promise<RunResult> => {
       const result = await runClaude(
@@ -167,8 +175,10 @@ export const executor = {
         cwd,
         timeoutMs,
         isDebug ? runLog(helpers) : undefined,
+        (proc) => helpers.killOnStop?.(proc, ctx.signal, mcp?.tag),
       );
       recordUsage(ctx.usage, sessionId, result.usage);
+      ctx.signal?.throwIfAborted();
       return result;
     };
 
@@ -177,7 +187,7 @@ export const executor = {
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         if (attempt > 0) {
           log(`Claude step "${step.id}" retry ${attempt}/${maxRetries} (${lastFailure})`);
-          await new Promise<void>((r) => setTimeout(r, RETRY_WAIT_MS));
+          await wait(RETRY_WAIT_MS);
         }
 
         const sessionId = randomUUID();
@@ -192,7 +202,7 @@ export const executor = {
           if (USAGE_LIMIT.test(result.output)) {
             const limitWaitMs = Number(process.env.PIPELINER_CLAUDE_LIMIT_WAIT_MS ?? 30 * 60_000);
             log(`Claude step "${step.id}" waiting ${limitWaitMs / 1000}s for the usage limit to reset`);
-            await new Promise<void>((r) => setTimeout(r, limitWaitMs));
+            await wait(limitWaitMs);
             attempt--;
             continue;
           }
@@ -209,7 +219,8 @@ export const executor = {
           let passed = false;
           for (let vAttempt = 0; vAttempt < MAX_VALIDATOR_RETRIES; vAttempt++) {
             log(`  [validator] → ${step.validator} (attempt ${vAttempt + 1}/${MAX_VALIDATOR_RETRIES})`);
-            const { exitCode, stdout } = await helpers.runValidatorScript(step.validator, result.output);
+            const { exitCode, stdout } = await helpers.runValidatorScript(step.validator, result.output, ctx.signal);
+            ctx.signal?.throwIfAborted();
             log(`  [validator] ← exit=${exitCode}: ${stdout || "(no output)"}`, { action: "validator.end", exit_code: exitCode, outcome: exitCode === 0 ? "success" : "failure" });
             if (exitCode === 0) {
               passed = true;
@@ -256,13 +267,17 @@ export const executor = {
       }
       return fail("(no response from Claude)", `Step "${step.id}" returned no response from Claude`);
     } finally {
+      ctx.signal?.removeEventListener("abort", stopBridge);
       mcp?.cleanup();
     }
   },
 
   report(result: any): string[] {
     const lines: string[] = [];
-    if (result.failed) {
+    if (result.stopped) {
+      lines.push(`Claude Step (STOPPED): ${result.stepId}`);
+      lines.push(`  Timestamp: ${new Date(result.timestamp).toISOString()}`);
+    } else if (result.failed) {
       lines.push(`Claude Step (FAILED): ${result.stepId}`);
       lines.push(`  Status: FAILED: ${result.failReason || "unknown"}`);
       lines.push(`  Timestamp: ${new Date(result.timestamp).toISOString()}`);

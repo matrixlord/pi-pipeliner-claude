@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as os from "node:os";
 import { createMcpHandler, serveStdio, type BridgeTool } from "./mcp.ts";
 import { loadPiTools, toBridgeTool } from "./registry.ts";
@@ -28,6 +29,7 @@ if (process.argv.includes("--list")) {
 }
 
 const requested = (process.env.PIPELINER_BRIDGE_TOOLS || "").split(",").map((s) => s.trim()).filter(Boolean);
+const runningCalls = new Set<AbortController>();
 const validate = await loadValidateArguments(warn);
 const exposed = new Map<string, BridgeTool>();
 // No pi session starts here, so only extensions whose tools were called have something to close
@@ -38,9 +40,15 @@ for (const name of requested) {
     const bridgeTool = toBridgeTool(tool, cwd, projectTrusted, validate);
     exposed.set(name, {
       ...bridgeTool,
-      run(params) {
+      async run(params) {
         toClose.add(shutdownHandlers.get(name) ?? new Set());
-        return bridgeTool.run(params);
+        const call = new AbortController();
+        runningCalls.add(call);
+        try {
+          return await bridgeTool.run(params, call.signal);
+        } finally {
+          runningCalls.delete(call);
+        }
       },
     });
   } else {
@@ -48,4 +56,11 @@ for (const name of requested) {
   }
 }
 
-serveStdio(createMcpHandler(exposed), writeOut, () => runShutdownHandlers([...toClose].flatMap((handlers) => [...handlers]), cwd, projectTrusted, warn));
+const stopFile = process.env.PIPELINER_BRIDGE_STOP_FILE;
+serveStdio(
+  createMcpHandler(exposed),
+  writeOut,
+  () => stopFile !== undefined && fs.existsSync(stopFile),
+  () => { for (const call of runningCalls) call.abort(); },
+  () => runShutdownHandlers([...toClose].flatMap((handlers) => [...handlers]), cwd, projectTrusted, warn),
+);

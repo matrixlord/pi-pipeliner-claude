@@ -80,6 +80,7 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 - The step's output is Claude's final answer
 - If Claude is stopped by the timeout or crashes, the text it wrote after its last tool call becomes the output. Without such text, the attempt counts as failed
 - The pipeline stops when all attempts fail, when the validator rejects 10 answers, or when Claude fails while correcting a rejected answer. This also applies inside a loop
+- When you [stop the pipeline](https://github.com/matrixlord/pi-pipeliner#stop-a-pipeline) (Pipeliner 0.1.5 or later), Claude ends. A pi extension tool that is running and does not support stopping finishes first
 - `/pipe --debug` logs Claude's tool calls. With Pipeliner 0.1.4 or later, the `.jsonl` file also has the full tool results, Claude's messages and summaries of its thinking
 - When Claude's usage limit is reached, the step waits 30 minutes and tries again. This does not count toward `retry`. While Claude is correcting a rejected answer, it does not wait: the step fails
 - The final report shows the model, effort, tokens and cost of a step that succeeded outside a loop. Failed attempts are not in these numbers, only in the token usage per model. A step that was stopped by its timeout or crashed shows 0
@@ -104,7 +105,7 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 - As in pi, `ls` returns at most 500 entries or 50KB and tells Claude when entries are missing. Claude can change the number of entries with `limit`
 - As in pi, arguments go through the tool's `prepareArguments`, are converted to its `parameters` (`"5"` to `5`) and are refused with an error when they do not match. If the pi package is not found, they are not converted or checked, extensions from installed packages, settings and a `package.json` are not found, and those that plain Node.js cannot load are left out: set `PIPELINER_PI_SDK`
 - Claude sees the PNG, JPEG, GIF and WebP images that a tool returns. When the tool reports an error, Claude gets only the text
-- A tool gets the working folder and the project trust from pi; in your home folder, only a saved trust or `defaultProjectTrust` `always` counts. `ctx.mode` is `print`, `ctx.hasUI` is `false` and `ctx.signal` is never aborted. The model, the thinking level, the session id and the session file are empty. Reading anything else, for example the messages of the pi session, fails with an error. Commands run through pi and questions or messages to the user do nothing and return no result, so a tool that needs the result can fail
+- A tool gets the working folder and the project trust from pi; in your home folder, only a saved trust or `defaultProjectTrust` `always` counts. `ctx.mode` is `print`, `ctx.hasUI` is `false` and `ctx.signal` aborts only when you stop the pipeline. The model, the thinking level, the session id and the session file are empty. Reading anything else, for example the messages of the pi session, fails with an error. Commands run through pi and questions or messages to the user do nothing and return no result, so a tool that needs the result can fail
 
 ### Loop summary
 

@@ -29,8 +29,9 @@ export async function summarize(prompt: string, config: any, ctx: any) {
       allowedTools: [],
       thinkingSummaries: ctx.isDebug,
     });
-    const result = await runClaude(args, message, process.cwd(), TIMEOUT_MS, ctx.isDebug ? runLog(ctx.helpers) : undefined);
+    const result = await runClaude(args, message, process.cwd(), TIMEOUT_MS, ctx.isDebug ? runLog(ctx.helpers) : undefined, (proc) => ctx.helpers.killOnStop?.(proc, ctx.signal));
     recordUsage(ctx.usage, sessionId, result.usage);
+    ctx.signal?.throwIfAborted();
     if (!result.sawResult || !result.output || result.isError) throw new Error(failureReason(result, DEFAULT_TIMEOUT_SECONDS));
     return result.output;
   };

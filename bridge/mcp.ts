@@ -2,7 +2,7 @@ export interface BridgeTool {
   name: string;
   description: string;
   parameters: unknown;
-  run: (params: any) => Promise<{ text: string; content?: unknown[]; isError: boolean }>;
+  run: (params: any, signal?: AbortSignal) => Promise<{ text: string; content?: unknown[]; isError: boolean }>;
 }
 
 const PROTOCOL_FALLBACK = "2025-06-18";
@@ -54,8 +54,11 @@ export function createMcpHandler(tools: Map<string, BridgeTool>) {
 export function serveStdio(
   handler: (message: any) => Promise<any | null>,
   write: (text: string, done?: () => void) => void,
+  isStoppedByUser: () => boolean,
+  stopTools: () => void,
   shutdown: () => Promise<void>,
 ): void {
+  const running = new Set<Promise<void>>();
   let buffer = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (chunk: string) => {
@@ -71,9 +74,10 @@ export function serveStdio(
       } catch {
         continue;
       }
-      handler(message).then((response) => {
+      const call = handler(message).then((response) => {
         if (response) write(JSON.stringify(response) + "\n");
-      });
+      }).finally(() => { running.delete(call); });
+      running.add(call);
     }
   });
   let stopping = false;
@@ -83,7 +87,13 @@ export function serveStdio(
     await shutdown();
     write("", () => process.exit(0));
   };
-  process.stdin.on("end", stop);
+  process.stdin.on("end", async () => {
+    if (isStoppedByUser()) {
+      stopTools();
+      await Promise.all(running);
+    }
+    await stop();
+  });
   // Not once: at the step timeout SIGTERM can come twice, from run.ts and from Claude Code, and without a listener the second one ends the bridge
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, stop);
 }

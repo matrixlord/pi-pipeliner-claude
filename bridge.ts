@@ -7,7 +7,7 @@ import { BRIDGE_SERVER_NAME } from "./tools.ts";
 
 const BRIDGE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "bridge");
 const REGISTER = pathToFileURL(path.join(BRIDGE_DIR, "register.mjs")).href;
-const SERVER = path.join(BRIDGE_DIR, "server.ts");
+const BRIDGE_SERVER = path.join(BRIDGE_DIR, "server.ts");
 const PI_SDK = process.env.PIPELINER_PI_SDK || runningPiDir();
 
 const listCache = new Map<string, string[]>();
@@ -38,7 +38,7 @@ process.on("exit", () => {
 export function listBridgeTools(cwd: string): string[] {
   const cached = listCache.get(cwd);
   if (cached) return cached;
-  const stdout = execFileSync(process.execPath, ["--import", REGISTER, SERVER, "--list"], {
+  const stdout = execFileSync(process.execPath, ["--import", REGISTER, BRIDGE_SERVER, "--list"], {
     cwd,
     env: { ...process.env, PIPELINER_BRIDGE_CWD: cwd, PIPELINER_PI_SDK: PI_SDK },
     stdio: ["ignore", "pipe", "ignore"],
@@ -53,19 +53,28 @@ export function clearBridgeToolCache(): void {
   listCache.clear();
 }
 
-export function writeMcpConfig(bridgeTools: string[], cwd: string): { path: string; cleanup: () => void } {
+export function writeMcpConfig(bridgeTools: string[], cwd: string): { path: string; tag: string; stop: () => void; cleanup: () => void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pipeliner-claude-"));
   liveConfigDirs.add(dir);
   const file = path.join(dir, "mcp.json");
+  const stopFile = path.join(dir, "stop");
+  // Finds the bridge among the running processes. Not its path: ps can print other than ASCII characters differently
+  const tag = `bridge-${path.basename(dir)}`;
   const config = {
     mcpServers: {
       [BRIDGE_SERVER_NAME]: {
         command: process.execPath,
-        args: ["--import", REGISTER, SERVER],
-        env: { PIPELINER_BRIDGE_CWD: cwd, PIPELINER_BRIDGE_TOOLS: bridgeTools.join(","), PIPELINER_PI_SDK: PI_SDK },
+        args: ["--import", REGISTER, BRIDGE_SERVER, tag],
+        env: { PIPELINER_BRIDGE_CWD: cwd, PIPELINER_BRIDGE_TOOLS: bridgeTools.join(","), PIPELINER_PI_SDK: PI_SDK, PIPELINER_BRIDGE_STOP_FILE: stopFile },
       },
     },
   };
   fs.writeFileSync(file, JSON.stringify(config));
-  return { path: file, cleanup: () => removeConfigDir(dir) };
+  return {
+    path: file,
+    tag,
+    // Tells the bridge to let running tools finish. The folder then stays until pi quits: the bridge can look for the file after the step ended
+    stop: () => { try { fs.writeFileSync(stopFile, ""); } catch {} },
+    cleanup: () => { if (!fs.existsSync(stopFile)) removeConfigDir(dir); },
+  };
 }

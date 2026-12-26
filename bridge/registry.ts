@@ -40,11 +40,10 @@ export function toBridgeTool(tool: PiToolDefinition, cwd: string, projectTrusted
     name: tool.name,
     description: tool.description ?? tool.name,
     parameters: tool.parameters,
-    async run(params) {
+    async run(params, signal = new AbortController().signal) {
       const id = `call_${Date.now()}`;
       let args = tool.prepareArguments ? tool.prepareArguments(params) : params;
       if (validate && tool.parameters) args = validate(tool, { type: "toolCall", id, name: tool.name, arguments: args });
-      const signal = new AbortController().signal;
       const result = await tool.execute(id, args, signal, () => {}, createToolContext(cwd, projectTrusted, signal));
       const items: any[] = result?.content ?? [];
       const text = items.map(itemText).join("\n");
